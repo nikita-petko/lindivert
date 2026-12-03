@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Filter programs of the handles: taking one from user space (copy, then verify: nothing about it is trusted), turning the older 5-tuple
  * filter into one so that there is a single way to match, replacing a handle's program atomically, and running it on a packet.

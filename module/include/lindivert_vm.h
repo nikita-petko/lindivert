@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * The filter VM of the lindivert module (see lindivert_abi.h for the program format): a verifier and an interpreter.
  *

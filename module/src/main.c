@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * /dev/lindivert: one open file is one handle. OPEN sizes the ring and says which hooks (LOCAL_IN, LOCAL_OUT, FORWARD), SET_PROGRAM or
  * SET_FILTER sets the filter, START registers the hooks in the opener's network namespace, and the reader consumes the mmap'd ring

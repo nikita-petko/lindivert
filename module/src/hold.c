@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Held packets: stealing a packet in the hook, parking it until user space gives a verdict, and resuming or dropping it.
  *

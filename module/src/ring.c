@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /* The shared-memory ring: allocation, and the kernel (producer) side of publishing a packet. */
 #include <linux/gfp.h>
 #include <linux/ktime.h>

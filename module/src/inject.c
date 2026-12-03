@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Packets that user space writes: validation and checksums of whole IPv4 packets (shared by RESUME_MOD and INJECT) and
  * LINDIVERT_IOC_INJECT, which delivers a packet that never went through the stack as if it had been received on an interface.
