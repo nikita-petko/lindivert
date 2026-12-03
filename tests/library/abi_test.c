@@ -102,6 +102,9 @@ int main(void)
 	if (lindivert_drop(NULL, 7) != -1 || errno != EINVAL)
 		return 13;
 	errno = 0;
+	if (lindivert_inject(NULL, "x", 1, 1, 0) != -1 || errno != EINVAL)
+		return 37;
+	errno = 0;
 	if (lindivert_get_hooks(NULL, &hooks) != -1 || errno != EINVAL)
 		return 14;
 	if (lindivert_validate_filter("udp", 0, &filter_error) != 0)

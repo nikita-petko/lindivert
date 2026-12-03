@@ -169,6 +169,11 @@ int lindivert_resume_modified(struct lindivert_handle* handle,
 							  const void* packet,
 							  uint32_t length,
 							  uint32_t flags);
+int lindivert_inject(struct lindivert_handle* handle,
+					 const void* packet,
+					 uint32_t length,
+					 uint32_t ifindex,
+					 uint32_t flags);
 int lindivert_drop(struct lindivert_handle* handle, uint64_t id);
 void lindivert_close(struct lindivert_handle* handle);
 int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_stats* stats);

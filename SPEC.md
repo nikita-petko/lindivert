@@ -67,6 +67,8 @@ int lindivert_resume(struct lindivert_handle *handle, uint64_t id);
 int lindivert_resume_modified(struct lindivert_handle *handle, uint64_t id,
                               const void *packet, uint32_t length,
                               uint32_t flags);
+int lindivert_inject(struct lindivert_handle *handle, const void *packet,
+                     uint32_t length, uint32_t ifindex, uint32_t flags);
 int lindivert_drop(struct lindivert_handle *handle, uint64_t id);
 void lindivert_close(struct lindivert_handle *handle);
 int lindivert_get_stats(const struct lindivert_handle *handle,
@@ -96,6 +98,25 @@ for the duration of the call.
 `lindivert_resume()`, `lindivert_resume_modified()`, and `lindivert_drop()`
 are single-item forms. They return `0` on success and `-1` with `errno` set to
 either the transport error or that item's status.
+
+`lindivert_inject()` submits an IPv4 packet as if it arrived on `ifindex` in
+the handle's network namespace. The interface must exist and be up; a missing
+interface returns `ENODEV`, and a down interface returns `ENETDOWN`. The module
+validates the IPv4 header and uses the IP total length, ignoring trailing bytes
+in the supplied buffer. Null arguments, a zero length, or unknown checksum
+flags fail with `EINVAL`; a buffer larger than `LINDIVERT_MAX_PACKET` fails
+with `EMSGSIZE`. `flags` accepts `LINDIVERT_CHECKSUM_CALC_IP` and
+`LINDIVERT_CHECKSUM_CALC_L4`: the first recomputes the IPv4 header checksum;
+the second recomputes an unfragmented TCP/UDP checksum and clears offload
+state. The caller's packet buffer is not modified. The module reports malformed
+or truncated IPv4 packets with `EINVAL`; the library preserves device errors,
+including `EFAULT`, `ENOMEM`, and `ESHUTDOWN`.
+
+The injected packet enters the receive path and traverses PREROUTING, routing,
+and FORWARD when applicable. On the synchronous path, the injecting handle
+and handles at equal or higher priority skip it; lower-priority handles may
+capture it. This loop-avoidance marker is per-CPU, so receive packet steering
+to another CPU can make the injected packet visible to the injecting handle.
 
 `lindivert_close()` stops the handle, lets the module release held packets,
 unmaps the ring, and closes the owned descriptor. It is a no-op for a null
