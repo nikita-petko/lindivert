@@ -108,6 +108,15 @@ it. An administrator can load a module built for the running kernel with
 `insmod` or install it through the system's normal module-management process.
 The library itself does not load or unload the module.
 
+## Documentation
+
+The MkDocs site source is in `docs/`, with configuration in `mkdocs.yml`.
+Build or serve it locally with the instructions in the
+[documentation home](docs/index.md). The
+[GitHub Pages workflow](.github/workflows/docs.yml) deploys successful builds
+from `master`; set the repository's Pages source to **GitHub Actions** before
+the first deployment.
+
 ## Using the library
 
 The Xmake package recipe is in `packages/l/lindivert`. A consuming Xmake
@@ -166,7 +175,7 @@ int main(void)
 			result = 1;
 			break;
 		}
-		if (rc == 0)
+		if (length == 0)
 			break;
 
 		printf("packet=%" PRIu64 " captured=%zu total=%" PRIu32 " hook=%u\n",

@@ -1,0 +1,32 @@
+site_name: Lindivert
+site_description: Linux IPv4 packet diversion library and kernel module
+site_url: https://nikita-petko.github.io/lindivert/
+repo_name: nikita-petko/lindivert
+repo_url: https://github.com/nikita-petko/lindivert
+docs_dir: docs
+site_dir: site
+strict: true
+
+theme:
+  name: readthedocs
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Full specification: specification.md
+  - Publishing: publishing.md
+  - Concepts:
+      - Architecture: concepts/architecture.md
+      - Filter language: concepts/filters.md
+  - API reference:
+      - Overview: api/index.md
+      - Types and flags: api/types.md
+      - Handles and packet I/O: api/handles.md
+      - Helpers: api/helpers.md
+  - Examples:
+      - Sniff packets: examples/sniff.md
+      - Hold and decide: examples/hold.md
+  - Kernel module:
+      - Internals: kernel/internals.md
+      - Parameters and tuning: kernel/parameters.md
+      - Development and testing: kernel/development.md
