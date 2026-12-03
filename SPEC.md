@@ -1,8 +1,7 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 1.3. This document records the module identity
-and current user-space library contract. Blocking receive options remain
-planned.
+**Status:** draft, increment 1.4. This document records the module identity
+and current user-space library contract.
 
 ## Names and boundary
 
@@ -76,10 +75,13 @@ int lindivert_get_stats(const struct lindivert_handle *handle,
 
 `lindivert_fd()` returns the borrowed pollable descriptor, or `-1` with
 `EINVAL` for a null handle. `lindivert_receive()` copies one ring packet and
-its metadata, then consumes the ring slot. An empty ring returns `-1` with
-`EAGAIN`; this increment's receive primitive is nonblocking, and the planned
-open flags that select blocking behavior are not implemented yet. If the
-captured packet exceeds `capacity`, the slot is still
+its metadata, then consumes the ring slot. With the default options, an empty
+ring returns `-1` with `EAGAIN`. `LINDIVERT_FLAG_RECV_BLOCK` makes receive wait
+for ring data instead; the wait is interruptible, so a signal returns `-1`
+with `EINTR`. `lindivert_shutdown(..., LINDIVERT_SHUTDOWN_RECV)` wakes blocked
+receivers; they drain packets already in the ring, then return `0` with
+`*length == 0`. The borrowed descriptor remains pollable regardless of this
+flag. If the captured packet exceeds `capacity`, the slot is still
 consumed, metadata and the required captured length are returned, and the call
 fails with `EMSGSIZE`; no packet bytes are copied. This lets a caller apply its
 own pass-through or drop policy without stalling the ring.
@@ -218,10 +220,12 @@ and starts the handle. Both return `EINVAL` for an invalid filter or flags;
 null-terminated message. Allocation failure returns `ENOMEM`. A null open
 options pointer is invalid.
 
-Open flags are `LINDIVERT_FLAG_SNIFF`, `LINDIVERT_FLAG_FORWARD_ONLY`, and
-`LINDIVERT_FLAG_INCLUDE_FORWARD`; the latter two cannot be combined. Zero
-`slots` and `slot_bytes` select defaults of 2048 slots and 4096 bytes per slot.
-The options also carry priority, hold timeout, and maximum held-packet count.
+Open flags are `LINDIVERT_FLAG_SNIFF`, `LINDIVERT_FLAG_FORWARD_ONLY`,
+`LINDIVERT_FLAG_INCLUDE_FORWARD`, and `LINDIVERT_FLAG_RECV_BLOCK`;
+`FORWARD_ONLY` and `INCLUDE_FORWARD` cannot be combined. `RECV_BLOCK` only
+changes the empty-ring behavior of `lindivert_receive()`. Zero `slots` and
+`slot_bytes` select defaults of 2048 slots and 4096 bytes per slot. The options
+also carry priority, hold timeout, and maximum held-packet count.
 `lindivert_get_hooks()` returns the public hook-mask bits selected by the
 compiled filter; null arguments fail with `EINVAL`.
 

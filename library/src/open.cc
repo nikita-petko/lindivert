@@ -74,6 +74,7 @@ extern "C" struct lindivert_handle* lindivert_open(const char* filter,
 			options->hold_ms,
 			options->max_held,
 			(options->flags & LINDIVERT_FLAG_SNIFF) != 0,
+			(options->flags & LINDIVERT_FLAG_RECV_BLOCK) != 0,
 		};
 		struct lindivert_handle* handle = nullptr;
 		if (lindivert_open_program(&config, &compiled, &handle) < 0)

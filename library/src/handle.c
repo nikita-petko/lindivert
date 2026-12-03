@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -20,6 +21,7 @@ struct lindivert_handle {
 	uint32_t hooks;
 	uint32_t shutdown;
 	int started;
+	int blocking_receive;
 };
 
 static void release_handle(struct lindivert_handle* handle)
@@ -140,6 +142,7 @@ int lindivert_open_program(const struct lindivert_open_config* config,
 	if (ioctl(handle->fd, LINDIVERT_IOC_START) < 0)
 		goto fail;
 	handle->started = 1;
+	handle->blocking_receive = config->blocking_receive;
 	if ((program->layers & LINDIVERT_OPEN_LOCAL_IN) != 0)
 		handle->hooks |= LINDIVERT_HOOK_MASK_LOCAL_IN;
 	if ((program->layers & LINDIVERT_OPEN_FORWARD) != 0)
@@ -204,11 +207,34 @@ int lindivert_receive(struct lindivert_handle* handle,
 		errno = EINVAL;
 		return -1;
 	}
-	if (lindivert_ring_avail(&handle->ring) == 0) {
+	while (lindivert_ring_avail(&handle->ring) == 0) {
 		if (__atomic_load_n(&handle->shutdown, __ATOMIC_ACQUIRE) & LINDIVERT_SHUTDOWN_RECV)
 			return 0;
-		errno = EAGAIN;
-		return -1;
+		if (!handle->blocking_receive) {
+			errno = EAGAIN;
+			return -1;
+		}
+
+		struct pollfd wait = {handle->fd, POLLIN, 0};
+		if (poll(&wait, 1, -1) < 0)
+			return -1;
+		if (wait.revents & POLLNVAL) {
+			errno = EBADF;
+			return -1;
+		}
+		if (wait.revents & POLLERR) {
+			errno = EIO;
+			return -1;
+		}
+		if (lindivert_ring_avail(&handle->ring) != 0)
+			break;
+		if ((wait.revents & POLLHUP) ||
+			(__atomic_load_n(&handle->shutdown, __ATOMIC_ACQUIRE) & LINDIVERT_SHUTDOWN_RECV))
+			return 0;
+		if ((wait.revents & POLLIN) == 0) {
+			errno = EIO;
+			return -1;
+		}
 	}
 	slot = lindivert_ring_slot(&handle->ring, 0);
 	caplen = lindivert_slot_caplen(&handle->ring, slot);

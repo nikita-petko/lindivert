@@ -26,6 +26,7 @@ struct lindivert_open_config {
 	uint32_t hold_ms;
 	uint32_t max_held;
 	int sniff;
+	int blocking_receive;
 };
 
 #ifdef __cplusplus

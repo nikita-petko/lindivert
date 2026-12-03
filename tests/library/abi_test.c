@@ -116,6 +116,8 @@ int main(void)
 		return 14;
 	if (lindivert_validate_filter("udp", 0, &filter_error) != 0)
 		return 15;
+	if (lindivert_validate_filter("udp", LINDIVERT_FLAG_RECV_BLOCK, &filter_error) != 0)
+		return 49;
 	errno = 0;
 	if (lindivert_validate_filter("nonsense", 0, &filter_error) != -1 || errno != EINVAL)
 		return 16;

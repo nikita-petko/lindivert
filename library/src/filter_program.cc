@@ -155,7 +155,8 @@ bool compile_program(const std::string& filter, Program& out, std::string& error
 bool compile_filter(const char* filter, uint32_t flags, Program& program, std::string& error, uint32_t& position)
 {
 	constexpr uint32_t known_flags =
-		LINDIVERT_FLAG_SNIFF | LINDIVERT_FLAG_FORWARD_ONLY | LINDIVERT_FLAG_INCLUDE_FORWARD;
+		LINDIVERT_FLAG_SNIFF | LINDIVERT_FLAG_FORWARD_ONLY | LINDIVERT_FLAG_INCLUDE_FORWARD |
+		LINDIVERT_FLAG_RECV_BLOCK;
 	if (filter == nullptr) {
 		error = "filter must not be null";
 		position = 0;
