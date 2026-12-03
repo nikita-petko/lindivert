@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 1.4. This document records the module identity
+**Status:** complete, increment 1.5. This document defines the module identity
 and current user-space library contract.
 
 ## Names and boundary
