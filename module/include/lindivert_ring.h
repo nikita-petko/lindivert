@@ -1,8 +1,8 @@
-/* User-space consumer of the swdivert ring (see swdivert_abi.h). Header-only so tests can drive it with a fake producer. */
-#ifndef SWDIVERT_RING_H_
-#define SWDIVERT_RING_H_
+/* User-space consumer of the lindivert ring (see lindivert_abi.h). Header-only so tests can drive it with a fake producer. */
+#ifndef LINDIVERT_RING_H_
+#define LINDIVERT_RING_H_
 
-#include "swdivert_abi.h"
+#include "lindivert_abi.h"
 
 struct swdiv_ring_view {
 	const struct swdiv_ring_hdr* hdr;
@@ -37,13 +37,13 @@ static inline const struct swdiv_slot_hdr* swdiv_ring_slot(const struct swdiv_ri
 
 static inline const unsigned char* swdiv_slot_data(const struct swdiv_slot_hdr* slot)
 {
-	return (const unsigned char*)slot + SWDIVERT_SLOT_HDR_BYTES;
+	return (const unsigned char*)slot + LINDIVERT_SLOT_HDR_BYTES;
 }
 
 /* Capture length clamped to what fits in a slot, so a corrupt header can never make the reader run off the mapping. */
 static inline __u32 swdiv_slot_caplen(const struct swdiv_ring_view* view, const struct swdiv_slot_hdr* slot)
 {
-	const __u32 limit = view->slot_bytes - SWDIVERT_SLOT_HDR_BYTES;
+	const __u32 limit = view->slot_bytes - LINDIVERT_SLOT_HDR_BYTES;
 	return slot->caplen < limit ? slot->caplen : limit;
 }
 

@@ -12,8 +12,8 @@
 #include <linux/uaccess.h>
 #include <linux/vmalloc.h>
 
-#include "swdivert.h"
-#include "swdivert_vm.h"
+#include "lindivert.h"
+#include "lindivert_vm.h"
 
 /* One allocation: this header, then the sets, the instructions and the elements of all sets */
 struct swdiv_prog {
@@ -112,7 +112,7 @@ out_descs:
 }
 
 /*
- * The 5-tuple of SWDIVERT_IOC_SET_FILTER as a program: one clause per protocol that can carry the ports asked for, every zero field a
+ * The 5-tuple of LINDIVERT_IOC_SET_FILTER as a program: one clause per protocol that can carry the ports asked for, every zero field a
  * wildcard. A port filter with a protocol other than TCP or UDP matches nothing.
  */
 struct swdiv_prog *swdiv_prog_from_tuple(const struct swdiv_tuple *t)

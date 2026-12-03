@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Packets that user space writes: validation and checksums of whole IPv4 packets (shared by RESUME_MOD and INJECT) and
- * SWDIVERT_IOC_INJECT, which delivers a packet that never went through the stack as if it had been received on an interface.
+ * LINDIVERT_IOC_INJECT, which delivers a packet that never went through the stack as if it had been received on an interface.
  */
 #include <linux/etherdevice.h>
 #include <linux/if_ether.h>
@@ -19,7 +19,7 @@
 #include <net/tcp.h>
 #include <net/udp.h>
 
-#include "swdivert.h"
+#include "lindivert.h"
 
 DEFINE_PER_CPU(const struct swdiv_handle *, swdiv_injector);
 

@@ -1,5 +1,5 @@
 /*
- * ABI of /dev/swdivert, shared by the kernel module and user space (only <linux/...> uapi headers are used).
+ * ABI of /dev/lindivert, shared by the kernel module and user space (only <linux/...> uapi headers are used).
  *
  * What it covers: the LOCAL_IN, LOCAL_OUT and FORWARD hooks (per handle), a filter program per handle (SET_PROGRAM, or the 5-tuple of
  * SET_FILTER, which is turned into a program). A handle either sniffs (copies matching packets into the ring and lets them go) or holds
@@ -16,16 +16,16 @@
  *    them free to get a meaning later.
  *  - A struct that is the argument of an ioctl cannot grow (its size is part of the number): growth takes a new ioctl, the old one stays.
  *    swdiv_stats has reserved room for counters.
- *  - Anything else is a new SWDIVERT_ABI_VERSION. User space refuses a module whose version is not the one it was built for.
+ *  - Anything else is a new LINDIVERT_ABI_VERSION. User space refuses a module whose version is not the one it was built for.
  */
-#ifndef SWDIVERT_ABI_H_
-#define SWDIVERT_ABI_H_
+#ifndef LINDIVERT_ABI_H_
+#define LINDIVERT_ABI_H_
 
 #include <linux/ioctl.h>
 #include <linux/types.h>
 
-#define SWDIVERT_DEVICE_NAME "swdivert"
-#define SWDIVERT_ABI_VERSION 1
+#define LINDIVERT_DEVICE_NAME "lindivert"
+#define LINDIVERT_ABI_VERSION 1
 
 /* A packet filter: every field is a wildcard when zero. Addresses and ports are in network byte order. */
 struct swdiv_tuple {
@@ -44,7 +44,7 @@ struct swdiv_tuple {
 #define SWDIV_OPEN_LOCAL_OUT	0x4	/* packets from this host: NF_INET_LOCAL_OUT */
 #define SWDIV_OPEN_FORWARD	0x8	/* packets routed through this host: NF_INET_FORWARD */
 
-/* SWDIVERT_IOC_OPEN: sizes the ring. `slots` is a power of two, `slot_bytes` a multiple of 16. */
+/* LINDIVERT_IOC_OPEN: sizes the ring. `slots` is a power of two, `slot_bytes` a multiple of 16. */
 struct swdiv_open_args {
 	__u32	slots;		/* in:  64 .. 1048576 */
 	__u32	slot_bytes;	/* in:  128 .. 65536, includes the 48-byte slot header */
@@ -90,7 +90,7 @@ struct swdiv_stats {
 	__u64	reserved[8];	/* room for counters to come; always 0 (a struct that has to grow would need a new ioctl number) */
 };
 
-/* SWDIVERT_IOC_VERDICT: gives verdicts for held packets in one call */
+/* LINDIVERT_IOC_VERDICT: gives verdicts for held packets in one call */
 #define SWDIV_V_RESUME		1	/* continue through the remaining hooks as if the packet had never been held */
 #define SWDIV_V_DROP		2
 #define SWDIV_V_RESUME_MOD	3	/* continue with the packet replaced by data[len] (a whole IPv4 packet) */
@@ -119,7 +119,7 @@ struct swdiv_verdict_args {
 #define SWDIV_MAX_VERDICTS	4096
 
 /*
- * SWDIVERT_IOC_INJECT: delivers a packet that never went through the stack as if it had been received on `ifindex`: it goes
+ * LINDIVERT_IOC_INJECT: delivers a packet that never went through the stack as if it had been received on `ifindex`: it goes
  * through PREROUTING, routing and, when it is forwarded, the FORWARD hooks. The injecting handle's own hook and every handle of
  * a higher or equal priority skip it; handles of a lower priority see it (WinDivert's "injected packets are diverted to the next priority
  * handle"). The handle must be started. The skip is by CPU and covers the synchronous part of the call, so it does not hold when
@@ -204,7 +204,7 @@ struct swdiv_set_desc {
 	__u64	elems;		/* user pointer to n u32 (IPv4) or 2n u32 (ports) */
 };
 
-/* SWDIVERT_IOC_SET_PROGRAM: replaces the handle's program atomically, also while it is started (packets in flight see the old or
+/* LINDIVERT_IOC_SET_PROGRAM: replaces the handle's program atomically, also while it is started (packets in flight see the old or
  * the new program, never a mixture). The program is copied, then verified; nothing about it is trusted. */
 struct swdiv_program_args {
 	__u64	insns;		/* user pointer to struct swdiv_insn[n_insns]; n_insns = 0 is a program that matches nothing */
@@ -214,15 +214,15 @@ struct swdiv_program_args {
 	__u64	reserved;
 };
 
-#define SWDIVERT_IOC_VERSION	_IOR('s', 0x10, __u32)
-#define SWDIVERT_IOC_OPEN	_IOWR('s', 0x11, struct swdiv_open_args)
-#define SWDIVERT_IOC_SET_FILTER	_IOW('s', 0x12, struct swdiv_tuple)
-#define SWDIVERT_IOC_START	_IO('s', 0x13)
-#define SWDIVERT_IOC_STOP	_IO('s', 0x14)
-#define SWDIVERT_IOC_STATS	_IOR('s', 0x15, struct swdiv_stats)
-#define SWDIVERT_IOC_VERDICT	_IOWR('s', 0x16, struct swdiv_verdict_args)
-#define SWDIVERT_IOC_INJECT	_IOW('s', 0x17, struct swdiv_inject_args)
-#define SWDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct swdiv_program_args)
+#define LINDIVERT_IOC_VERSION	_IOR('s', 0x10, __u32)
+#define LINDIVERT_IOC_OPEN	_IOWR('s', 0x11, struct swdiv_open_args)
+#define LINDIVERT_IOC_SET_FILTER	_IOW('s', 0x12, struct swdiv_tuple)
+#define LINDIVERT_IOC_START	_IO('s', 0x13)
+#define LINDIVERT_IOC_STOP	_IO('s', 0x14)
+#define LINDIVERT_IOC_STATS	_IOR('s', 0x15, struct swdiv_stats)
+#define LINDIVERT_IOC_VERDICT	_IOWR('s', 0x16, struct swdiv_verdict_args)
+#define LINDIVERT_IOC_INJECT	_IOW('s', 0x17, struct swdiv_inject_args)
+#define LINDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct swdiv_program_args)
 
 /*
  * Memory layout of the ring (mmap offset 0, read-only for user space):
@@ -230,7 +230,7 @@ struct swdiv_program_args {
  * The consumer index lives on its own writable page (mmap offset `cons_offset`), so the kernel never has to trust a word
  * in memory that user space can write for anything but "how far has the reader got" (and clamps it).
  */
-#define SWDIVERT_SLOT_HDR_BYTES 48
+#define LINDIVERT_SLOT_HDR_BYTES 48
 
 struct swdiv_ring_hdr {
 	__u32	abi;
@@ -247,7 +247,7 @@ struct swdiv_ring_hdr {
 
 struct swdiv_slot_hdr {
 	__u64	timestamp_ns;	/* CLOCK_REALTIME at capture */
-	__u64	id;		/* handle-unique, ascending; the key for SWDIVERT_IOC_VERDICT (0 when not held) */
+	__u64	id;		/* handle-unique, ascending; the key for LINDIVERT_IOC_VERDICT (0 when not held) */
 	__u32	len;		/* IP packet length */
 	__u32	caplen;		/* bytes that follow this header */
 	__u32	ifindex_in;
@@ -285,9 +285,9 @@ SWDIV_ABI_ASSERT(sizeof(struct swdiv_program_args) == 32, "swdiv_program_args");
 SWDIV_ABI_ASSERT(sizeof(struct swdiv_ring_hdr) == 128 && __builtin_offsetof(struct swdiv_ring_hdr, prod) == 64, "swdiv_ring_hdr");
 SWDIV_ABI_ASSERT(sizeof(struct swdiv_slot_hdr) == 48, "swdiv_slot_hdr");
 SWDIV_ABI_ASSERT(sizeof(struct swdiv_cons) == 4, "swdiv_cons");
-SWDIV_ABI_ASSERT(SWDIVERT_IOC_VERSION == 0x80047310u && SWDIVERT_IOC_OPEN == 0xc0307311u && SWDIVERT_IOC_SET_FILTER == 0x40107312u &&
-		 SWDIVERT_IOC_START == 0x7313u && SWDIVERT_IOC_STOP == 0x7314u && SWDIVERT_IOC_STATS == 0x80e87315u &&
-		 SWDIVERT_IOC_VERDICT == 0xc0107316u && SWDIVERT_IOC_INJECT == 0x40187317u && SWDIVERT_IOC_SET_PROGRAM == 0x40207318u,
+SWDIV_ABI_ASSERT(LINDIVERT_IOC_VERSION == 0x80047310u && LINDIVERT_IOC_OPEN == 0xc0307311u && LINDIVERT_IOC_SET_FILTER == 0x40107312u &&
+		 LINDIVERT_IOC_START == 0x7313u && LINDIVERT_IOC_STOP == 0x7314u && LINDIVERT_IOC_STATS == 0x80e87315u &&
+		 LINDIVERT_IOC_VERDICT == 0xc0107316u && LINDIVERT_IOC_INJECT == 0x40187317u && LINDIVERT_IOC_SET_PROGRAM == 0x40207318u,
 		 "ioctl numbers");
 
 #endif

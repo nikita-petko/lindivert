@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * The filter VM of the swdivert module (see swdivert_abi.h for the program format): a verifier and an interpreter.
+ * The filter VM of the lindivert module (see lindivert_abi.h for the program format): a verifier and an interpreter.
  *
  * Header-only and free of kernel and libc dependencies on purpose: the kernel module includes it, and so do the user-space unit
  * tests and the fuzz harness, which run exactly this code under AddressSanitizer on random programs and packets. Nothing here
@@ -8,12 +8,12 @@
  *
  * Integers are read from the packet byte by byte (big endian on the wire), so the code does not depend on the host byte order.
  */
-#ifndef SWDIVERT_VM_H_
-#define SWDIVERT_VM_H_
+#ifndef LINDIVERT_VM_H_
+#define LINDIVERT_VM_H_
 
 #include <linux/types.h>
 
-#include "swdivert_abi.h"
+#include "lindivert_abi.h"
 
 /* A set as the interpreter sees it: elements are borrowed (the kernel keeps them in one allocation with the program). */
 struct swdiv_vm_set {

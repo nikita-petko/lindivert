@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef SWDIVERT_INTERNAL_H_
-#define SWDIVERT_INTERNAL_H_
+#ifndef LINDIVERT_INTERNAL_H_
+#define LINDIVERT_INTERNAL_H_
 
 #include <linux/atomic.h>
 #include <linux/hrtimer.h>
@@ -13,7 +13,7 @@
 #include <linux/workqueue.h>
 #include <linux/xarray.h>
 
-#include "swdivert_abi.h"
+#include "lindivert_abi.h"
 
 struct net;
 struct sk_buff;
@@ -116,7 +116,7 @@ extern unsigned int swdiv_max_held;
 
 /*
  * The handle that is injecting a packet on this CPU, while it does (BH disabled around the call). Hooks of that handle and of
- * handles served before it skip the packet; see SWDIVERT_IOC_INJECT.
+ * handles served before it skip the packet; see LINDIVERT_IOC_INJECT.
  */
 DECLARE_PER_CPU(const struct swdiv_handle *, swdiv_injector);
 

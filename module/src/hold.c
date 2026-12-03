@@ -31,10 +31,10 @@
 #include <net/net_namespace.h>
 #include <net/route.h>
 
-#include "swdivert.h"
+#include "lindivert.h"
 
 #if BITS_PER_LONG != 64
-#error "swdivert keys the held packets by a 64-bit id in an xarray: 64-bit kernels only"
+#error "lindivert keys the held packets by a 64-bit id in an xarray: 64-bit kernels only"
 #endif
 
 unsigned int swdiv_hold_ms = 2000;
@@ -547,7 +547,7 @@ int swdiv_hold_verdicts(struct swdiv_handle *h, void __user *argp)
 				kfree(buf);
 			}
 		} else if ((v.verdict != SWDIV_V_RESUME && v.verdict != SWDIV_V_DROP) || v.data || v.len || v.flags) {
-			/* What a verdict does not use has to be 0, so that it can get a meaning later (see swdivert_abi.h) */
+			/* What a verdict does not use has to be 0, so that it can get a meaning later (see lindivert_abi.h) */
 			status = EINVAL;
 		} else {
 			e = swdiv_take_id(h, v.id);
@@ -637,7 +637,7 @@ int swdiv_hold_module_init(void)
 {
 	int ret;
 
-	swdiv_held_cache = kmem_cache_create("swdivert_held", sizeof(struct swdiv_held), 0, 0, NULL);
+	swdiv_held_cache = kmem_cache_create("lindivert_held", sizeof(struct swdiv_held), 0, 0, NULL);
 	if (!swdiv_held_cache)
 		return -ENOMEM;
 	ret = register_netdevice_notifier(&swdiv_netdev_nb);

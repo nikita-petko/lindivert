@@ -6,7 +6,7 @@
 #include <linux/skbuff.h>
 #include <linux/vmalloc.h>
 
-#include "swdivert.h"
+#include "lindivert.h"
 
 int swdiv_ring_alloc(struct swdiv_ring *ring, u32 slots, u32 slot_bytes)
 {
@@ -27,7 +27,7 @@ int swdiv_ring_alloc(struct swdiv_ring *ring, u32 slots, u32 slot_bytes)
 	}
 
 	ring->hdr = area;
-	ring->hdr->abi = SWDIVERT_ABI_VERSION;
+	ring->hdr->abi = LINDIVERT_ABI_VERSION;
 	ring->hdr->slots = slots;
 	ring->hdr->slot_bytes = slot_bytes;
 	ring->slots = (u8 *)area + hdr_bytes;
@@ -54,7 +54,7 @@ void swdiv_ring_free(struct swdiv_ring *ring)
 int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const struct nf_hook_state *state, bool *truncated,
 		     u64 id, struct swdiv_held *entry)
 {
-	const u32 capacity = ring->slot_bytes - SWDIVERT_SLOT_HDR_BYTES;
+	const u32 capacity = ring->slot_bytes - LINDIVERT_SLOT_HDR_BYTES;
 	/* Packets are copied from the IP header on, as WinDivert's network layer presents them */
 	const int offset = skb_network_offset(skb);
 	const u32 len = skb->len - offset;
@@ -71,7 +71,7 @@ int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const st
 	}
 
 	slot = (struct swdiv_slot_hdr *)(ring->slots + (size_t)(ring->prod & ring->mask) * ring->slot_bytes);
-	if (skb_copy_bits(skb, offset, (u8 *)slot + SWDIVERT_SLOT_HDR_BYTES, caplen)) {
+	if (skb_copy_bits(skb, offset, (u8 *)slot + LINDIVERT_SLOT_HDR_BYTES, caplen)) {
 		spin_unlock_bh(&ring->lock);
 		return -EFAULT;
 	}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * /dev/swdivert: one open file is one handle. OPEN sizes the ring and says which hooks (LOCAL_IN, LOCAL_OUT, FORWARD), SET_PROGRAM or
+ * /dev/lindivert: one open file is one handle. OPEN sizes the ring and says which hooks (LOCAL_IN, LOCAL_OUT, FORWARD), SET_PROGRAM or
  * SET_FILTER sets the filter, START registers the hooks in the opener's network namespace, and the reader consumes the mmap'd ring
- * (poll() to sleep) and answers held packets with VERDICT. The interface is the one declared in swdivert_abi.h.
+ * (poll() to sleep) and answers held packets with VERDICT. The interface is the one declared in lindivert_abi.h.
  */
 #include <linux/capability.h>
 #include <linux/fs.h>
@@ -18,7 +18,7 @@
 #include <linux/vmalloc.h>
 #include <net/net_namespace.h>
 
-#include "swdivert.h"
+#include "lindivert.h"
 
 #define SWDIV_MIN_SLOTS		64
 #define SWDIV_MAX_SLOTS		(1U << 20)
@@ -148,15 +148,15 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	void __user *argp = (void __user *)arg;
 	long ret = 0;
 
-	if (cmd == SWDIVERT_IOC_VERSION)
-		return put_user((__u32)SWDIVERT_ABI_VERSION, (__u32 __user *)argp);
+	if (cmd == LINDIVERT_IOC_VERSION)
+		return put_user((__u32)LINDIVERT_ABI_VERSION, (__u32 __user *)argp);
 
 	mutex_lock(&handle->lock);
 	switch (cmd) {
-	case SWDIVERT_IOC_OPEN:
+	case LINDIVERT_IOC_OPEN:
 		ret = swdiv_do_open(handle, argp);
 		break;
-	case SWDIVERT_IOC_SET_FILTER: {
+	case LINDIVERT_IOC_SET_FILTER: {
 		struct swdiv_tuple tuple;
 		struct swdiv_prog *prog;
 
@@ -173,7 +173,7 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		}
 		break;
 	}
-	case SWDIVERT_IOC_SET_PROGRAM: {
+	case LINDIVERT_IOC_SET_PROGRAM: {
 		struct swdiv_program_args pargs;
 		struct swdiv_prog *prog;
 
@@ -188,7 +188,7 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		}
 		break;
 	}
-	case SWDIVERT_IOC_START:
+	case LINDIVERT_IOC_START:
 		if (!handle->ring_ready)
 			ret = -EINVAL;
 		else if (handle->started)
@@ -196,16 +196,16 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		else if (!(ret = swdiv_hook_start(handle)))
 			handle->started = true;
 		break;
-	case SWDIVERT_IOC_STOP:
+	case LINDIVERT_IOC_STOP:
 		swdiv_stop(handle);
 		break;
-	case SWDIVERT_IOC_VERDICT:
+	case LINDIVERT_IOC_VERDICT:
 		ret = swdiv_hold_verdicts(handle, argp);
 		break;
-	case SWDIVERT_IOC_INJECT:
+	case LINDIVERT_IOC_INJECT:
 		ret = swdiv_inject(handle, argp);
 		break;
-	case SWDIVERT_IOC_STATS: {
+	case LINDIVERT_IOC_STATS: {
 		struct swdiv_stats stats = {};
 		int cpu;
 
@@ -303,7 +303,7 @@ static const struct file_operations swdiv_fops = {
 
 static struct miscdevice swdiv_device = {
 	.minor	= MISC_DYNAMIC_MINOR,
-	.name	= SWDIVERT_DEVICE_NAME,
+	.name	= LINDIVERT_DEVICE_NAME,
 	.fops	= &swdiv_fops,
 	.mode	= 0600,
 };
@@ -319,7 +319,7 @@ static int __init swdiv_init(void)
 		swdiv_hold_module_exit();
 		return ret;
 	}
-	pr_info("swdivert: /dev/%s ready (abi %d)\n", SWDIVERT_DEVICE_NAME, SWDIVERT_ABI_VERSION);
+	pr_info("lindivert: /dev/%s ready (abi %d)\n", LINDIVERT_DEVICE_NAME, LINDIVERT_ABI_VERSION);
 	return 0;
 }
 
@@ -327,12 +327,12 @@ static void __exit swdiv_exit(void)
 {
 	misc_deregister(&swdiv_device);
 	swdiv_hold_module_exit();
-	pr_info("swdivert: unloaded\n");
+	pr_info("lindivert: unloaded\n");
 }
 
 module_init(swdiv_init);
 module_exit(swdiv_exit);
 
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("swdivert: packet diversion at the netfilter hooks (capture, hold, modify, inject) with a filter VM and an mmap ring");
+MODULE_DESCRIPTION("lindivert: packet diversion at the netfilter hooks (capture, hold, modify, inject) with a filter VM and an mmap ring");
 MODULE_VERSION("1");

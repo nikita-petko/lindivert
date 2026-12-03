@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "swdivert_vm.h"
+#include "lindivert_vm.h"
 
 static int check(const char *name, int passed)
 {

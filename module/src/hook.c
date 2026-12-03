@@ -9,7 +9,7 @@
 #include <net/ip.h>
 #include <net/net_namespace.h>
 
-#include "swdivert.h"
+#include "lindivert.h"
 
 static unsigned int swdiv_hook_bh(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
 {

@@ -5,7 +5,6 @@
 --
 -- Kernel modules are deliberately not part of the default build (they need the kernel headers of the *target* kernel):
 --     xmake build -g lindivert                    build every module
---     xmake build swdivert_echo              build one
 --     xmake f --lindivert_kdir=/path/to/kernel/build   use another kernel (also: KDIR=... in the environment)
 -- The default kernel is the running one: /lib/modules/<running kernel>/build.
 option("lindivert_kdir")
@@ -71,6 +70,5 @@ if is_plat("linux") and is_host("linux") then
         end)
     rule_end()
 
-    includes("echo")
     includes("src")
 end
