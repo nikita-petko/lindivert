@@ -17,6 +17,7 @@ struct lindivert_handle {
 	void* consumer;
 	size_t consumer_bytes;
 	struct lindivert_ring_view ring;
+	uint32_t hooks;
 	int started;
 };
 
@@ -138,6 +139,12 @@ int lindivert_open_program(const struct lindivert_open_config* config,
 	if (ioctl(handle->fd, LINDIVERT_IOC_START) < 0)
 		goto fail;
 	handle->started = 1;
+	if ((program->layers & LINDIVERT_OPEN_LOCAL_IN) != 0)
+		handle->hooks |= LINDIVERT_HOOK_MASK_LOCAL_IN;
+	if ((program->layers & LINDIVERT_OPEN_FORWARD) != 0)
+		handle->hooks |= LINDIVERT_HOOK_MASK_FORWARD;
+	if ((program->layers & LINDIVERT_OPEN_LOCAL_OUT) != 0)
+		handle->hooks |= LINDIVERT_HOOK_MASK_LOCAL_OUT;
 	*result = handle;
 	return 0;
 
@@ -156,6 +163,16 @@ int lindivert_fd(const struct lindivert_handle* handle)
 		return -1;
 	}
 	return handle->fd;
+}
+
+int lindivert_get_hooks(const struct lindivert_handle* handle, uint32_t* hooks)
+{
+	if (handle == NULL || hooks == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	*hooks = handle->hooks;
+	return 0;
 }
 
 int lindivert_receive(struct lindivert_handle* handle,

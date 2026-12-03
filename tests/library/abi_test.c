@@ -8,6 +8,9 @@ int main(void)
 	uint32_t version = 0x12345678;
 	struct lindivert_stats stats = {.seen = 0x12345678};
 	struct lindivert_verdict_item verdict = {.id = 7, .action = LINDIVERT_ACTION_RESUME, .status = 1234};
+	struct lindivert_filter_error filter_error = {};
+	struct lindivert_open_options open_options = {};
+	uint32_t hooks = 0;
 	errno = 0;
 	if (lindivert_get_abi_version(-1, 0) != -1 || errno != EINVAL)
 		return 1;
@@ -47,6 +50,25 @@ int main(void)
 	errno = 0;
 	if (lindivert_drop(NULL, 7) != -1 || errno != EINVAL)
 		return 13;
+	errno = 0;
+	if (lindivert_get_hooks(NULL, &hooks) != -1 || errno != EINVAL)
+		return 14;
+	if (lindivert_validate_filter("udp", 0, &filter_error) != 0)
+		return 15;
+	errno = 0;
+	if (lindivert_validate_filter("nonsense", 0, &filter_error) != -1 || errno != EINVAL)
+		return 16;
+	if (filter_error.message[0] == '\0')
+		return 17;
+	errno = 0;
+	if (lindivert_validate_filter("udp", LINDIVERT_FLAG_FORWARD_ONLY | LINDIVERT_FLAG_INCLUDE_FORWARD, &filter_error) != -1 ||
+		errno != EINVAL)
+		return 18;
+	errno = 0;
+	if (lindivert_open(NULL, &open_options, &filter_error) != NULL || errno != EINVAL)
+		return 19;
+	if (filter_error.message[0] == '\0')
+		return 20;
 	lindivert_close(NULL);
 
 	return 0;

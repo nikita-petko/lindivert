@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.5. This document records the module identity and
+**Status:** draft, increment 0.6. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -43,15 +43,15 @@ failure, returns `-1`; a null `version` pointer fails with `EINVAL`, and errors
 from the underlying device query are returned through `errno`. The output is
 not modified on failure. The call does not open or close the descriptor.
 
-This is a diagnostic primitive for the initial library increment. The eventual
-`lindivert_open()` will perform ABI negotiation itself and report an
-incompatible module with `EPROTONOSUPPORT`; ordinary consumers should not need
-to query the ABI version directly.
+This is a diagnostic primitive. `lindivert_open()` performs ABI negotiation
+itself and reports an incompatible module with `EPROTONOSUPPORT`; ordinary
+consumers should not need to query the ABI version directly.
 
 ## Implemented API: handle operations
 
 ```c
 int lindivert_fd(const struct lindivert_handle *handle);
+int lindivert_get_hooks(const struct lindivert_handle *handle, uint32_t *hooks);
 int lindivert_receive(struct lindivert_handle *handle, void *buffer,
                       size_t capacity, size_t *length,
                       struct lindivert_packet *packet);
@@ -99,13 +99,37 @@ the public `lindivert_stats` structure; a null handle or output pointer fails
 with `EINVAL`, and the output is unchanged on failure. The public structure
 deliberately omits the private ABI's reserved fields.
 
-The current lagsw integration opens handles through a private transitional
-compiled-program entry point. Public filter-string compilation and
-`lindivert_open()` are not implemented yet.
+## Implemented API: filter validation and open
+
+```c
+int lindivert_validate_filter(const char *filter, uint32_t flags,
+                              struct lindivert_filter_error *filter_error);
+struct lindivert_handle *lindivert_open(
+    const char *filter, const struct lindivert_open_options *options,
+    struct lindivert_filter_error *filter_error);
+```
+
+`lindivert_validate_filter()` compiles and verifies a filter without opening the
+device. `lindivert_open()` accepts the same filter language and options, then
+negotiates the private ABI, configures the ring, installs the compiled program,
+and starts the handle. Both return `EINVAL` for an invalid filter or flags;
+`filter_error`, when non-null, receives the parser position and a
+null-terminated message. Allocation failure returns `ENOMEM`. A null open
+options pointer is invalid.
+
+Open flags are `LINDIVERT_FLAG_SNIFF`, `LINDIVERT_FLAG_FORWARD_ONLY`, and
+`LINDIVERT_FLAG_INCLUDE_FORWARD`; the latter two cannot be combined. Zero
+`slots` and `slot_bytes` select defaults of 2048 slots and 4096 bytes per slot.
+The options also carry priority, hold timeout, and maximum held-packet count.
+`lindivert_get_hooks()` returns the public hook-mask bits selected by the
+compiled filter; null arguments fail with `EINVAL`.
+
+The shared filter lexer, parser, AST, and typed compiler are maintained in
+`library/src/filter/`. The lagsw NFQUEUE and TC integrations build and reuse
+that implementation rather than maintaining parser copies.
 
 ## Not yet specified
 
-The next increments must move filter compilation into the library and expose
-public handle creation, then define shutdown, parameter controls and stable
-statistics semantics, packet helpers, filter grammar, and the precise public
+Next increments must define shutdown, parameter controls and stable statistics
+semantics, packet helpers, the complete filter grammar, and the precise public
 error mapping.

@@ -16,12 +16,21 @@ enum lindivert_hook {
 	LINDIVERT_HOOK_LOCAL_OUT = 3,
 };
 
+#define LINDIVERT_FLAG_SNIFF 0x0001
+#define LINDIVERT_FLAG_FORWARD_ONLY 0x0002
+#define LINDIVERT_FLAG_INCLUDE_FORWARD 0x0004
+
+#define LINDIVERT_HOOK_MASK_LOCAL_IN 0x0001
+#define LINDIVERT_HOOK_MASK_FORWARD 0x0002
+#define LINDIVERT_HOOK_MASK_LOCAL_OUT 0x0004
+
 #define LINDIVERT_PACKET_F_TRUNCATED 0x0001
 #define LINDIVERT_PACKET_F_HELD 0x0002
 
 #define LINDIVERT_CHECKSUM_CALC_IP 0x0001
 #define LINDIVERT_CHECKSUM_CALC_L4 0x0002
 #define LINDIVERT_MAX_VERDICT_BATCH 4096
+#define LINDIVERT_FILTER_ERROR_MESSAGE_MAX 256
 
 enum lindivert_verdict_action {
 	LINDIVERT_ACTION_RESUME = 1,
@@ -49,6 +58,20 @@ struct lindivert_verdict_item {
 	int32_t status;
 };
 
+struct lindivert_open_options {
+	uint32_t flags;
+	int16_t priority;
+	uint32_t slots;
+	uint32_t slot_bytes;
+	uint32_t hold_ms;
+	uint32_t max_held;
+};
+
+struct lindivert_filter_error {
+	uint32_t position;
+	char message[LINDIVERT_FILTER_ERROR_MESSAGE_MAX];
+};
+
 struct lindivert_stats {
 	uint64_t seen;		/* Packets that reached the hook. */
 	uint64_t matched;	/* Packets that matched the filter. */
@@ -74,7 +97,12 @@ struct lindivert_stats {
 };
 
 int lindivert_get_abi_version(int fd, uint32_t* version);
+struct lindivert_handle* lindivert_open(const char* filter,
+										const struct lindivert_open_options* options,
+										struct lindivert_filter_error* filter_error);
+int lindivert_validate_filter(const char* filter, uint32_t flags, struct lindivert_filter_error* filter_error);
 int lindivert_fd(const struct lindivert_handle* handle);
+int lindivert_get_hooks(const struct lindivert_handle* handle, uint32_t* hooks);
 int lindivert_receive(struct lindivert_handle* handle,
 					  void* buffer,
 					  size_t capacity,
