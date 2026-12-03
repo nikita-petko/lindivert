@@ -18,24 +18,24 @@ int main(void)
 	packet[22] = 0x23;
 	packet[23] = 0x28;
 
-	struct swdiv_insn insns[2] = {0};
-	insns[0].op = SWDIV_OP_EQ;
-	insns[0].src = SWDIV_SRC_UDP_DPORT;
+	struct lindivert_insn insns[2] = {0};
+	insns[0].op = LINDIVERT_OP_EQ;
+	insns[0].src = LINDIVERT_SRC_UDP_DPORT;
 	insns[0].a = 9000;
 	insns[0].fail = 2;
-	insns[1].op = SWDIV_OP_ACCEPT;
+	insns[1].op = LINDIVERT_OP_ACCEPT;
 
-	struct swdiv_vm_ctx ctx = {0};
+	struct lindivert_vm_ctx ctx = {0};
 	ctx.pkt = packet;
 	ctx.len = sizeof(packet);
 	ctx.total_len = sizeof(packet);
 
 	int failures = 0;
-	failures += check("valid bytecode verifies", swdiv_vm_verify(insns, 2, NULL, 0) == 0);
-	failures += check("matching UDP port is accepted", swdiv_vm_run(insns, 2, NULL, 0, &ctx) == 1);
+	failures += check("valid bytecode verifies", lindivert_vm_verify(insns, 2, NULL, 0) == 0);
+	failures += check("matching UDP port is accepted", lindivert_vm_run(insns, 2, NULL, 0, &ctx) == 1);
 	packet[23] = 0x29;
-	failures += check("non-matching UDP port is rejected", swdiv_vm_run(insns, 2, NULL, 0, &ctx) == 0);
+	failures += check("non-matching UDP port is rejected", lindivert_vm_run(insns, 2, NULL, 0, &ctx) == 0);
 	insns[0].fail = 3;
-	failures += check("out-of-range jump is rejected", swdiv_vm_verify(insns, 2, NULL, 0) == SWDIV_VM_EINVAL);
+	failures += check("out-of-range jump is rejected", lindivert_vm_verify(insns, 2, NULL, 0) == LINDIVERT_VM_EINVAL);
 	return failures == 0 ? 0 : 1;
 }

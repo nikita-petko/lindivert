@@ -21,14 +21,14 @@
 
 #include "lindivert.h"
 
-DEFINE_PER_CPU(const struct swdiv_handle *, swdiv_injector);
+DEFINE_PER_CPU(const struct lindivert_handle *, lindivert_injector);
 
-int swdiv_packet_check(const u8 *data, u32 len)
+int lindivert_packet_check(const u8 *data, u32 len)
 {
 	const struct iphdr *iph = (const struct iphdr *)data;
 	u32 ihl, total;
 
-	if (len < sizeof(*iph) || len > SWDIV_MAX_PACKET)
+	if (len < sizeof(*iph) || len > LINDIVERT_MAX_PACKET)
 		return -EINVAL;
 	if (iph->version != 4)
 		return -EINVAL;
@@ -42,13 +42,13 @@ int swdiv_packet_check(const u8 *data, u32 len)
 	return total;
 }
 
-void swdiv_packet_checksums(struct sk_buff *skb, u32 flags)
+void lindivert_packet_checksums(struct sk_buff *skb, u32 flags)
 {
 	struct iphdr *iph = ip_hdr(skb);
 	const u32 ihl = iph->ihl * 4;
 	const u32 l4len = skb->len - ihl;
 
-	if ((flags & SWDIV_CALC_L4) && !(iph->frag_off & htons(IP_MF | IP_OFFSET))) {
+	if ((flags & LINDIVERT_CALC_L4) && !(iph->frag_off & htons(IP_MF | IP_OFFSET))) {
 		if (iph->protocol == IPPROTO_TCP && l4len >= sizeof(struct tcphdr)) {
 			struct tcphdr *th = (struct tcphdr *)((u8 *)iph + ihl);
 
@@ -66,13 +66,13 @@ void swdiv_packet_checksums(struct sk_buff *skb, u32 flags)
 			skb->ip_summed = CHECKSUM_NONE;
 		}
 	}
-	if (flags & SWDIV_CALC_IP)
+	if (flags & LINDIVERT_CALC_IP)
 		ip_send_check(iph);
 }
 
-int swdiv_inject(struct swdiv_handle *h, void __user *argp)
+int lindivert_inject(struct lindivert_handle *h, void __user *argp)
 {
-	struct swdiv_inject_args args;
+	struct lindivert_inject_args args;
 	struct net_device *dev;
 	struct sk_buff *skb;
 	u8 *buf;
@@ -83,13 +83,13 @@ int swdiv_inject(struct swdiv_handle *h, void __user *argp)
 		return -EINVAL;
 	if (copy_from_user(&args, argp, sizeof(args)))
 		return -EFAULT;
-	if (args.reserved || (args.flags & ~(SWDIV_CALC_IP | SWDIV_CALC_L4)) || !args.len || args.len > SWDIV_MAX_PACKET)
+	if (args.reserved || (args.flags & ~(LINDIVERT_CALC_IP | LINDIVERT_CALC_L4)) || !args.len || args.len > LINDIVERT_MAX_PACKET)
 		return -EINVAL;
 
 	buf = memdup_user(u64_to_user_ptr(args.data), args.len);
 	if (IS_ERR(buf))
 		return PTR_ERR(buf);
-	len = swdiv_packet_check(buf, args.len);
+	len = lindivert_packet_check(buf, args.len);
 	if (len < 0) {
 		ret = len;
 		goto out_free;
@@ -117,16 +117,16 @@ int swdiv_inject(struct swdiv_handle *h, void __user *argp)
 	skb->pkt_type = PACKET_HOST;
 	skb_reset_mac_header(skb);
 	skb_reset_network_header(skb);
-	swdiv_packet_checksums(skb, args.flags);
+	lindivert_packet_checksums(skb, args.flags);
 
 	/*
 	 * Received here and now, on this CPU, so that the marker the hooks look at covers the whole synchronous traversal. (With
 	 * receive packet steering the packet could be queued to another CPU, where the marker is not set.)
 	 */
 	local_bh_disable();
-	this_cpu_write(swdiv_injector, h);
+	this_cpu_write(lindivert_injector, h);
 	netif_receive_skb(skb);
-	this_cpu_write(swdiv_injector, NULL);
+	this_cpu_write(lindivert_injector, NULL);
 	local_bh_enable();
 
 	this_cpu_inc(h->stats->injected);

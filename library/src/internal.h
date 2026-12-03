@@ -12,7 +12,7 @@ struct lindivert_program_set {
 };
 
 struct lindivert_program {
-	const struct swdiv_insn* instructions;
+	const struct lindivert_insn* instructions;
 	uint32_t instruction_count;
 	const struct lindivert_program_set* sets;
 	uint32_t set_count;

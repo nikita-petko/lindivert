@@ -16,7 +16,7 @@ struct lindivert_handle {
 	size_t data_bytes;
 	void* consumer;
 	size_t consumer_bytes;
-	struct swdiv_ring_view ring;
+	struct lindivert_ring_view ring;
 	int started;
 };
 
@@ -40,9 +40,9 @@ int lindivert_open_program(const struct lindivert_open_config* config,
 						   struct lindivert_handle** result)
 {
 	struct lindivert_handle* handle = NULL;
-	struct swdiv_open_args open_args = {0};
-	struct swdiv_program_args program_args = {0};
-	struct swdiv_set_desc* set_descs = NULL;
+	struct lindivert_open_args open_args = {0};
+	struct lindivert_program_args program_args = {0};
+	struct lindivert_set_desc* set_descs = NULL;
 	long page_size;
 	uint32_t abi_version;
 	int saved_errno;
@@ -75,7 +75,7 @@ int lindivert_open_program(const struct lindivert_open_config* config,
 
 	open_args.slots = config->slots;
 	open_args.slot_bytes = config->slot_bytes;
-	open_args.flags = program->layers | (config->sniff ? 0 : SWDIV_OPEN_HOLD);
+	open_args.flags = program->layers | (config->sniff ? 0 : LINDIVERT_OPEN_HOLD);
 	open_args.priority = config->priority;
 	open_args.hold_ms = config->hold_ms;
 	open_args.max_held = config->max_held;
@@ -108,10 +108,10 @@ int lindivert_open_program(const struct lindivert_open_config* config,
 		handle->consumer = NULL;
 		goto fail;
 	}
-	swdiv_ring_view_init(&handle->ring,
+	lindivert_ring_view_init(&handle->ring,
 						 handle->data,
 						 open_args.hdr_bytes,
-						 (struct swdiv_cons*)handle->consumer);
+						 (struct lindivert_cons*)handle->consumer);
 
 	if (program->set_count != 0) {
 		set_descs = calloc(program->set_count, sizeof(*set_descs));
@@ -164,7 +164,7 @@ int lindivert_receive(struct lindivert_handle* handle,
 					  size_t* length,
 					  struct lindivert_packet* packet)
 {
-	const struct swdiv_slot_hdr* slot;
+	const struct lindivert_slot_hdr* slot;
 	const unsigned char* data;
 	uint32_t caplen;
 
@@ -174,12 +174,12 @@ int lindivert_receive(struct lindivert_handle* handle,
 		errno = EINVAL;
 		return -1;
 	}
-	if (swdiv_ring_avail(&handle->ring) == 0) {
+	if (lindivert_ring_avail(&handle->ring) == 0) {
 		errno = EAGAIN;
 		return -1;
 	}
-	slot = swdiv_ring_slot(&handle->ring, 0);
-	caplen = swdiv_slot_caplen(&handle->ring, slot);
+	slot = lindivert_ring_slot(&handle->ring, 0);
+	caplen = lindivert_slot_caplen(&handle->ring, slot);
 	packet->id = slot->id;
 	packet->timestamp_ns = slot->timestamp_ns;
 	packet->length = slot->len;
@@ -190,15 +190,15 @@ int lindivert_receive(struct lindivert_handle* handle,
 	packet->hook = slot->hook;
 	if (caplen > capacity) {
 		*length = caplen;
-		swdiv_ring_release(&handle->ring, 1);
+		lindivert_ring_release(&handle->ring, 1);
 		errno = EMSGSIZE;
 		return -1;
 	}
-	data = swdiv_slot_data(slot);
+	data = lindivert_slot_data(slot);
 	if (caplen != 0)
 		memcpy(buffer, data, caplen);
 	*length = caplen;
-	swdiv_ring_release(&handle->ring, 1);
+	lindivert_ring_release(&handle->ring, 1);
 	return 0;
 }
 

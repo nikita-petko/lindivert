@@ -20,16 +20,16 @@
 
 #include "lindivert.h"
 
-#define SWDIV_MIN_SLOTS		64
-#define SWDIV_MAX_SLOTS		(1U << 20)
-#define SWDIV_MIN_SLOT_BYTES	128
-#define SWDIV_MAX_SLOT_BYTES	65536
-#define SWDIV_MAX_RING_BYTES	(256UL << 20)
+#define LINDIVERT_MIN_SLOTS		64
+#define LINDIVERT_MAX_SLOTS		(1U << 20)
+#define LINDIVERT_MIN_SLOT_BYTES	128
+#define LINDIVERT_MAX_SLOT_BYTES	65536
+#define LINDIVERT_MAX_RING_BYTES	(256UL << 20)
 
-static int swdiv_open(struct inode *inode, struct file *file)
+static int lindivert_open(struct inode *inode, struct file *file)
 {
 	struct net *net = current->nsproxy->net_ns;
-	struct swdiv_handle *handle;
+	struct lindivert_handle *handle;
 
 	/* The device node is root-only; this keeps the check right if the mode is ever relaxed */
 	if (!ns_capable(net->user_ns, CAP_NET_ADMIN))
@@ -38,15 +38,15 @@ static int swdiv_open(struct inode *inode, struct file *file)
 	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
 	if (!handle)
 		return -ENOMEM;
-	handle->stats = alloc_percpu(struct swdiv_cpu_stats);
+	handle->stats = alloc_percpu(struct lindivert_cpu_stats);
 	if (!handle->stats) {
 		kfree(handle);
 		return -ENOMEM;
 	}
 	/* Until user space sets a filter every IPv4 packet matches */
 	{
-		const struct swdiv_tuple any = {};
-		struct swdiv_prog *prog = swdiv_prog_from_tuple(&any);
+		const struct lindivert_tuple any = {};
+		struct lindivert_prog *prog = lindivert_prog_from_tuple(&any);
 
 		if (IS_ERR(prog)) {
 			free_percpu(handle->stats);
@@ -57,94 +57,94 @@ static int swdiv_open(struct inode *inode, struct file *file)
 	}
 	mutex_init(&handle->lock);
 	init_waitqueue_head(&handle->wq);
-	swdiv_wake_timer_init(handle);
-	swdiv_hold_init(handle);
+	lindivert_wake_timer_init(handle);
+	lindivert_hold_init(handle);
 	handle->net = get_net(net);
-	swdiv_hold_register(handle);
+	lindivert_hold_register(handle);
 	file->private_data = handle;
 	return 0;
 }
 
 /*
  * Stops the hook. Held packets are resumed first, while the hook is still registered: they continue after its position in the
- * hook chain, which is found by looking for it, and no new packet can be held once the flush has started. swdiv_hook_stop() then
+ * hook chain, which is found by looking for it, and no new packet can be held once the flush has started. lindivert_hook_stop() then
  * waits out the callbacks that were already running, so nothing is held or written to the ring after it returns.
  */
-static void swdiv_stop(struct swdiv_handle *handle)
+static void lindivert_stop(struct lindivert_handle *handle)
 {
 	if (!handle->started)
 		return;
 	if (handle->hold_mode)
-		swdiv_hold_flush(handle);
-	swdiv_hook_stop(handle);
+		lindivert_hold_flush(handle);
+	lindivert_hook_stop(handle);
 	if (handle->hold_mode)
-		swdiv_hold_reopen(handle);
+		lindivert_hold_reopen(handle);
 	handle->started = false;
 }
 
-static int swdiv_release(struct inode *inode, struct file *file)
+static int lindivert_release(struct inode *inode, struct file *file)
 {
-	struct swdiv_handle *handle = file->private_data;
+	struct lindivert_handle *handle = file->private_data;
 
-	swdiv_stop(handle);
+	lindivert_stop(handle);
 	/* The hook is gone, so nothing can arm the timer any more; a callback that is already running finishes first */
-	swdiv_wake_timer_cancel(handle);
-	swdiv_hold_unregister(handle);
-	swdiv_hold_destroy(handle);
-	swdiv_prog_free(handle);
+	lindivert_wake_timer_cancel(handle);
+	lindivert_hold_unregister(handle);
+	lindivert_hold_destroy(handle);
+	lindivert_prog_free(handle);
 	if (handle->ring_ready)
-		swdiv_ring_free(&handle->ring);
+		lindivert_ring_free(&handle->ring);
 	put_net(handle->net);
 	free_percpu(handle->stats);
 	kfree(handle);
 	return 0;
 }
 
-static int swdiv_do_open(struct swdiv_handle *handle, void __user *argp)
+static int lindivert_do_open(struct lindivert_handle *handle, void __user *argp)
 {
-	struct swdiv_open_args args;
+	struct lindivert_open_args args;
 	int ret;
 
 	if (copy_from_user(&args, argp, sizeof(args)))
 		return -EFAULT;
-	if ((args.flags & ~(SWDIV_OPEN_HOLD | SWDIV_OPEN_LOCAL_IN | SWDIV_OPEN_LOCAL_OUT | SWDIV_OPEN_FORWARD)) || args.reserved3 || args.hold_ms > SWDIV_MAX_HOLD_MS || args.max_held > SWDIV_MAX_HELD || args.priority < -30000 || args.priority > 30000)
+	if ((args.flags & ~(LINDIVERT_OPEN_HOLD | LINDIVERT_OPEN_LOCAL_IN | LINDIVERT_OPEN_LOCAL_OUT | LINDIVERT_OPEN_FORWARD)) || args.reserved3 || args.hold_ms > LINDIVERT_MAX_HOLD_MS || args.max_held > LINDIVERT_MAX_HELD || args.priority < -30000 || args.priority > 30000)
 		return -EINVAL;
-	if (args.slots < SWDIV_MIN_SLOTS || args.slots > SWDIV_MAX_SLOTS || !is_power_of_2(args.slots))
+	if (args.slots < LINDIVERT_MIN_SLOTS || args.slots > LINDIVERT_MAX_SLOTS || !is_power_of_2(args.slots))
 		return -EINVAL;
-	if (args.slot_bytes < SWDIV_MIN_SLOT_BYTES || args.slot_bytes > SWDIV_MAX_SLOT_BYTES || args.slot_bytes % 16)
+	if (args.slot_bytes < LINDIVERT_MIN_SLOT_BYTES || args.slot_bytes > LINDIVERT_MAX_SLOT_BYTES || args.slot_bytes % 16)
 		return -EINVAL;
-	if ((unsigned long)args.slots * args.slot_bytes > SWDIV_MAX_RING_BYTES)
+	if ((unsigned long)args.slots * args.slot_bytes > LINDIVERT_MAX_RING_BYTES)
 		return -EINVAL;
 	if (handle->ring_ready)
 		return -EBUSY;
 
-	ret = swdiv_ring_alloc(&handle->ring, args.slots, args.slot_bytes);
+	ret = lindivert_ring_alloc(&handle->ring, args.slots, args.slot_bytes);
 	if (ret)
 		return ret;
-	handle->hold_mode = args.flags & SWDIV_OPEN_HOLD;
+	handle->hold_mode = args.flags & LINDIVERT_OPEN_HOLD;
 	handle->priority = args.priority;
-	handle->hold_ms = args.hold_ms ?: READ_ONCE(swdiv_hold_ms);
-	handle->max_held = args.max_held ?: READ_ONCE(swdiv_max_held);
-	handle->layers = args.flags & (SWDIV_OPEN_LOCAL_IN | SWDIV_OPEN_LOCAL_OUT | SWDIV_OPEN_FORWARD);
+	handle->hold_ms = args.hold_ms ?: READ_ONCE(lindivert_hold_ms);
+	handle->max_held = args.max_held ?: READ_ONCE(lindivert_max_held);
+	handle->layers = args.flags & (LINDIVERT_OPEN_LOCAL_IN | LINDIVERT_OPEN_LOCAL_OUT | LINDIVERT_OPEN_FORWARD);
 	if (!handle->layers)
-		handle->layers = SWDIV_OPEN_FORWARD;
+		handle->layers = LINDIVERT_OPEN_FORWARD;
 	/* Higher user priority = lower netfilter priority number = earlier. NF_IP_PRI_FIRST is INT_MIN: the handles run before everything else */
 	handle->nf_priority = NF_IP_PRI_FIRST + 30000 - args.priority;
-	/* Pairs with the acquire in swdiv_poll(), which does not take the lock */
+	/* Pairs with the acquire in lindivert_poll(), which does not take the lock */
 	smp_store_release(&handle->ring_ready, true);
 
 	args.data_bytes = handle->ring.data_bytes;
 	args.hdr_bytes = handle->ring.hdr_bytes;
 	/* A fixed offset far above any data mapping selects the consumer page in mmap() */
-	args.cons_offset = (u64)SWDIV_MAX_RING_BYTES + PAGE_SIZE;
+	args.cons_offset = (u64)LINDIVERT_MAX_RING_BYTES + PAGE_SIZE;
 	if (copy_to_user(argp, &args, sizeof(args)))
 		return -EFAULT;
 	return 0;
 }
 
-static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+static long lindivert_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
-	struct swdiv_handle *handle = file->private_data;
+	struct lindivert_handle *handle = file->private_data;
 	void __user *argp = (void __user *)arg;
 	long ret = 0;
 
@@ -154,37 +154,37 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	mutex_lock(&handle->lock);
 	switch (cmd) {
 	case LINDIVERT_IOC_OPEN:
-		ret = swdiv_do_open(handle, argp);
+		ret = lindivert_do_open(handle, argp);
 		break;
 	case LINDIVERT_IOC_SET_FILTER: {
-		struct swdiv_tuple tuple;
-		struct swdiv_prog *prog;
+		struct lindivert_tuple tuple;
+		struct lindivert_prog *prog;
 
 		if (copy_from_user(&tuple, argp, sizeof(tuple))) {
 			ret = -EFAULT;
 		} else if (memchr_inv(tuple.reserved, 0, sizeof(tuple.reserved))) {
 			ret = -EINVAL;
 		} else {
-			prog = swdiv_prog_from_tuple(&tuple);
+			prog = lindivert_prog_from_tuple(&tuple);
 			if (IS_ERR(prog))
 				ret = PTR_ERR(prog);
 			else
-				swdiv_prog_install(handle, prog);
+				lindivert_prog_install(handle, prog);
 		}
 		break;
 	}
 	case LINDIVERT_IOC_SET_PROGRAM: {
-		struct swdiv_program_args pargs;
-		struct swdiv_prog *prog;
+		struct lindivert_program_args pargs;
+		struct lindivert_prog *prog;
 
 		if (copy_from_user(&pargs, argp, sizeof(pargs))) {
 			ret = -EFAULT;
 		} else {
-			prog = swdiv_prog_from_user(&pargs);
+			prog = lindivert_prog_from_user(&pargs);
 			if (IS_ERR(prog))
 				ret = PTR_ERR(prog);
 			else
-				swdiv_prog_install(handle, prog);
+				lindivert_prog_install(handle, prog);
 		}
 		break;
 	}
@@ -193,24 +193,24 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 			ret = -EINVAL;
 		else if (handle->started)
 			ret = -EBUSY;
-		else if (!(ret = swdiv_hook_start(handle)))
+		else if (!(ret = lindivert_hook_start(handle)))
 			handle->started = true;
 		break;
 	case LINDIVERT_IOC_STOP:
-		swdiv_stop(handle);
+		lindivert_stop(handle);
 		break;
 	case LINDIVERT_IOC_VERDICT:
-		ret = swdiv_hold_verdicts(handle, argp);
+		ret = lindivert_hold_verdicts(handle, argp);
 		break;
 	case LINDIVERT_IOC_INJECT:
-		ret = swdiv_inject(handle, argp);
+		ret = lindivert_inject(handle, argp);
 		break;
 	case LINDIVERT_IOC_STATS: {
-		struct swdiv_stats stats = {};
+		struct lindivert_abi_stats stats = {};
 		int cpu;
 
 		for_each_possible_cpu(cpu) {
-			const struct swdiv_cpu_stats *cs = per_cpu_ptr(handle->stats, cpu);
+			const struct lindivert_cpu_stats *cs = per_cpu_ptr(handle->stats, cpu);
 
 			/* The counters are written without atomics by the hooks of their CPU: a snapshot that is a few packets old is all this wants */
 
@@ -247,16 +247,16 @@ static long swdiv_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	return ret;
 }
 
-static int swdiv_mmap(struct file *file, struct vm_area_struct *vma)
+static int lindivert_mmap(struct file *file, struct vm_area_struct *vma)
 {
-	struct swdiv_handle *handle = file->private_data;
+	struct lindivert_handle *handle = file->private_data;
 	const unsigned long length = vma->vm_end - vma->vm_start;
-	const unsigned long cons_pgoff = ((unsigned long)SWDIV_MAX_RING_BYTES + PAGE_SIZE) >> PAGE_SHIFT;
+	const unsigned long cons_pgoff = ((unsigned long)LINDIVERT_MAX_RING_BYTES + PAGE_SIZE) >> PAGE_SHIFT;
 	int ret = -EINVAL;
 
 	/*
 	 * No handle->lock here: mmap() runs with mmap_lock held, while ioctls take handle->lock and then fault on user memory (mmap_lock),
-	 * so taking it would invert the order. The ring is set up once under the lock and published by the release store in swdiv_do_open();
+	 * so taking it would invert the order. The ring is set up once under the lock and published by the release store in lindivert_do_open();
 	 * nothing mmap() reads changes after that.
 	 */
 	if (!smp_load_acquire(&handle->ring_ready))
@@ -280,58 +280,58 @@ static int swdiv_mmap(struct file *file, struct vm_area_struct *vma)
 	return ret;
 }
 
-static __poll_t swdiv_poll(struct file *file, poll_table *wait)
+static __poll_t lindivert_poll(struct file *file, poll_table *wait)
 {
-	struct swdiv_handle *handle = file->private_data;
+	struct lindivert_handle *handle = file->private_data;
 
 	poll_wait(file, &handle->wq, wait);
 	/* ring_ready only ever goes false -> true while the file is open; the ring is freed at release */
-	if (smp_load_acquire(&handle->ring_ready) && swdiv_ring_nonempty(&handle->ring))
+	if (smp_load_acquire(&handle->ring_ready) && lindivert_ring_nonempty(&handle->ring))
 		return EPOLLIN | EPOLLRDNORM;
 	return 0;
 }
 
-static const struct file_operations swdiv_fops = {
+static const struct file_operations lindivert_fops = {
 	.owner		= THIS_MODULE,
-	.open		= swdiv_open,
-	.release	= swdiv_release,
-	.unlocked_ioctl	= swdiv_ioctl,
+	.open		= lindivert_open,
+	.release	= lindivert_release,
+	.unlocked_ioctl	= lindivert_ioctl,
 	.compat_ioctl	= compat_ptr_ioctl,
-	.mmap		= swdiv_mmap,
-	.poll		= swdiv_poll,
+	.mmap		= lindivert_mmap,
+	.poll		= lindivert_poll,
 };
 
-static struct miscdevice swdiv_device = {
+static struct miscdevice lindivert_device = {
 	.minor	= MISC_DYNAMIC_MINOR,
 	.name	= LINDIVERT_DEVICE_NAME,
-	.fops	= &swdiv_fops,
+	.fops	= &lindivert_fops,
 	.mode	= 0600,
 };
 
-static int __init swdiv_init(void)
+static int __init lindivert_init(void)
 {
-	int ret = swdiv_hold_module_init();
+	int ret = lindivert_hold_module_init();
 
 	if (ret)
 		return ret;
-	ret = misc_register(&swdiv_device);
+	ret = misc_register(&lindivert_device);
 	if (ret) {
-		swdiv_hold_module_exit();
+		lindivert_hold_module_exit();
 		return ret;
 	}
 	pr_info("lindivert: /dev/%s ready (abi %d)\n", LINDIVERT_DEVICE_NAME, LINDIVERT_ABI_VERSION);
 	return 0;
 }
 
-static void __exit swdiv_exit(void)
+static void __exit lindivert_exit(void)
 {
-	misc_deregister(&swdiv_device);
-	swdiv_hold_module_exit();
+	misc_deregister(&lindivert_device);
+	lindivert_hold_module_exit();
 	pr_info("lindivert: unloaded\n");
 }
 
-module_init(swdiv_init);
-module_exit(swdiv_exit);
+module_init(lindivert_init);
+module_exit(lindivert_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("lindivert: packet diversion at the netfilter hooks (capture, hold, modify, inject) with a filter VM and an mmap ring");

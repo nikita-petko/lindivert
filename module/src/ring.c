@@ -8,9 +8,9 @@
 
 #include "lindivert.h"
 
-int swdiv_ring_alloc(struct swdiv_ring *ring, u32 slots, u32 slot_bytes)
+int lindivert_ring_alloc(struct lindivert_ring *ring, u32 slots, u32 slot_bytes)
 {
-	size_t hdr_bytes = PAGE_ALIGN(sizeof(struct swdiv_ring_hdr));
+	size_t hdr_bytes = PAGE_ALIGN(sizeof(struct lindivert_ring_hdr));
 	size_t slot_area = (size_t)slots * slot_bytes;
 	size_t total = PAGE_ALIGN(hdr_bytes + slot_area);
 	struct page *cons_page;
@@ -42,7 +42,7 @@ int swdiv_ring_alloc(struct swdiv_ring *ring, u32 slots, u32 slot_bytes)
 	return 0;
 }
 
-void swdiv_ring_free(struct swdiv_ring *ring)
+void lindivert_ring_free(struct lindivert_ring *ring)
 {
 	if (ring->hdr)
 		vfree(ring->hdr);
@@ -51,15 +51,15 @@ void swdiv_ring_free(struct swdiv_ring *ring)
 	memset(ring, 0, sizeof(*ring));
 }
 
-int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const struct nf_hook_state *state, bool *truncated,
-		     u64 id, struct swdiv_held *entry)
+int lindivert_ring_push(struct lindivert_ring *ring, const struct sk_buff *skb, const struct nf_hook_state *state, bool *truncated,
+		     u64 id, struct lindivert_held *entry)
 {
 	const u32 capacity = ring->slot_bytes - LINDIVERT_SLOT_HDR_BYTES;
 	/* Packets are copied from the IP header on, as WinDivert's network layer presents them */
 	const int offset = skb_network_offset(skb);
 	const u32 len = skb->len - offset;
 	const u32 caplen = min(len, capacity);
-	struct swdiv_slot_hdr *slot;
+	struct lindivert_slot_hdr *slot;
 	u32 used;
 
 	spin_lock_bh(&ring->lock);
@@ -70,7 +70,7 @@ int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const st
 		return -ENOSPC;
 	}
 
-	slot = (struct swdiv_slot_hdr *)(ring->slots + (size_t)(ring->prod & ring->mask) * ring->slot_bytes);
+	slot = (struct lindivert_slot_hdr *)(ring->slots + (size_t)(ring->prod & ring->mask) * ring->slot_bytes);
 	if (skb_copy_bits(skb, offset, (u8 *)slot + LINDIVERT_SLOT_HDR_BYTES, caplen)) {
 		spin_unlock_bh(&ring->lock);
 		return -EFAULT;
@@ -80,7 +80,7 @@ int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const st
 	slot->caplen = caplen;
 	slot->ifindex_in = state->in ? state->in->ifindex : 0;
 	slot->ifindex_out = state->out ? state->out->ifindex : 0;
-	slot->flags = (caplen < len ? SWDIV_SLOT_F_TRUNCATED : 0) | (entry ? SWDIV_SLOT_F_HELD : 0);
+	slot->flags = (caplen < len ? LINDIVERT_SLOT_F_TRUNCATED : 0) | (entry ? LINDIVERT_SLOT_F_HELD : 0);
 	slot->hook = state->hook;
 	slot->id = id;
 	slot->reserved0 = 0;
@@ -100,7 +100,7 @@ int swdiv_ring_push(struct swdiv_ring *ring, const struct sk_buff *skb, const st
 	return 0;
 }
 
-bool swdiv_ring_nonempty(struct swdiv_ring *ring)
+bool lindivert_ring_nonempty(struct lindivert_ring *ring)
 {
 	return smp_load_acquire(&ring->hdr->prod) != READ_ONCE(ring->cons->cons);
 }

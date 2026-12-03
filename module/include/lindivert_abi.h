@@ -15,7 +15,7 @@
  *  - Every field marked reserved, and every field a request does not use, has to be zero and is refused otherwise. That is what keeps
  *    them free to get a meaning later.
  *  - A struct that is the argument of an ioctl cannot grow (its size is part of the number): growth takes a new ioctl, the old one stays.
- *    swdiv_stats has reserved room for counters.
+ *    lindivert_abi_stats has reserved room for counters.
  *  - Anything else is a new LINDIVERT_ABI_VERSION. User space refuses a module whose version is not the one it was built for.
  */
 #ifndef LINDIVERT_ABI_H_
@@ -28,7 +28,7 @@
 #define LINDIVERT_ABI_VERSION 1
 
 /* A packet filter: every field is a wildcard when zero. Addresses and ports are in network byte order. */
-struct swdiv_tuple {
+struct lindivert_tuple {
 	__u8	proto;		/* IPPROTO_TCP / IPPROTO_UDP, 0 = any */
 	__u8	reserved[3];	/* must be 0 */
 	__be32	saddr;
@@ -37,33 +37,33 @@ struct swdiv_tuple {
 	__be16	dport;
 };
 
-/* swdiv_open_args.flags */
-#define SWDIV_OPEN_HOLD		0x1	/* steal matching packets until a verdict (default: copy and let them go) */
-/* The hooks the handle is attached to when it is started (default: FORWARD only). Programs tell the hooks apart by SWDIV_SRC_HOOK. */
-#define SWDIV_OPEN_LOCAL_IN	0x2	/* packets for this host: NF_INET_LOCAL_IN */
-#define SWDIV_OPEN_LOCAL_OUT	0x4	/* packets from this host: NF_INET_LOCAL_OUT */
-#define SWDIV_OPEN_FORWARD	0x8	/* packets routed through this host: NF_INET_FORWARD */
+/* lindivert_open_args.flags */
+#define LINDIVERT_OPEN_HOLD		0x1	/* steal matching packets until a verdict (default: copy and let them go) */
+/* The hooks the handle is attached to when it is started (default: FORWARD only). Programs tell the hooks apart by LINDIVERT_SRC_HOOK. */
+#define LINDIVERT_OPEN_LOCAL_IN	0x2	/* packets for this host: NF_INET_LOCAL_IN */
+#define LINDIVERT_OPEN_LOCAL_OUT	0x4	/* packets from this host: NF_INET_LOCAL_OUT */
+#define LINDIVERT_OPEN_FORWARD	0x8	/* packets routed through this host: NF_INET_FORWARD */
 
 /* LINDIVERT_IOC_OPEN: sizes the ring. `slots` is a power of two, `slot_bytes` a multiple of 16. */
-struct swdiv_open_args {
+struct lindivert_open_args {
 	__u32	slots;		/* in:  64 .. 1048576 */
 	__u32	slot_bytes;	/* in:  128 .. 65536, includes the 48-byte slot header */
-	__u32	flags;		/* in:  SWDIV_OPEN_* */
+	__u32	flags;		/* in:  LINDIVERT_OPEN_* */
 	__s32	priority;	/* in:  -30000 .. 30000, higher is served first (as in WinDivert); handles of a namespace form a chain in
 				 *      this order; handles of equal priority are served in the order they were started */
 	__u64	data_bytes;	/* out: length of the read-only data mapping (offset 0) */
 	__u64	cons_offset;	/* out: mmap offset of the consumer page (writable, one page) */
 	__u32	hdr_bytes;	/* out: size of the header area in front of the slots (a page) */
 	__u32	hold_ms;	/* in:  HOLD handles: resume a held packet nobody gave a verdict for after this long (the fail-open horizon);
-				 *      0 = the module parameter hold_ms, at most SWDIV_MAX_HOLD_MS */
+				 *      0 = the module parameter hold_ms, at most LINDIVERT_MAX_HOLD_MS */
 	__u32	max_held;	/* in:  HOLD handles: most packets held at once, further ones pass unheld; 0 = the module parameter max_held,
-				 *      at most SWDIV_MAX_HELD */
+				 *      at most LINDIVERT_MAX_HELD */
 	__u32	reserved3;	/* in:  must be 0 */
 };
-#define SWDIV_MAX_HOLD_MS	600000
-#define SWDIV_MAX_HELD		65536
+#define LINDIVERT_MAX_HOLD_MS	600000
+#define LINDIVERT_MAX_HELD		65536
 
-struct swdiv_stats {
+struct lindivert_abi_stats {
 	__u64	seen;		/* packets that reached the hook */
 	__u64	matched;	/* ... and matched the filter */
 	__u64	copied;		/* ... and were published to the ring */
@@ -91,32 +91,32 @@ struct swdiv_stats {
 };
 
 /* LINDIVERT_IOC_VERDICT: gives verdicts for held packets in one call */
-#define SWDIV_V_RESUME		1	/* continue through the remaining hooks as if the packet had never been held */
-#define SWDIV_V_DROP		2
-#define SWDIV_V_RESUME_MOD	3	/* continue with the packet replaced by data[len] (a whole IPv4 packet) */
+#define LINDIVERT_V_RESUME		1	/* continue through the remaining hooks as if the packet had never been held */
+#define LINDIVERT_V_DROP		2
+#define LINDIVERT_V_RESUME_MOD	3	/* continue with the packet replaced by data[len] (a whole IPv4 packet) */
 
-/* swdiv_verdict.flags and swdiv_inject_args.flags */
-#define SWDIV_CALC_IP		0x1	/* recompute the IPv4 header checksum */
-#define SWDIV_CALC_L4		0x2	/* recompute the TCP/UDP checksum (not for fragments) and drop any offload state */
+/* lindivert_verdict.flags and lindivert_inject_args.flags */
+#define LINDIVERT_CALC_IP		0x1	/* recompute the IPv4 header checksum */
+#define LINDIVERT_CALC_L4		0x2	/* recompute the TCP/UDP checksum (not for fragments) and drop any offload state */
 
-struct swdiv_verdict {
-	__u64	id;		/* swdiv_slot_hdr.id */
-	__u32	verdict;	/* SWDIV_V_* */
+struct lindivert_verdict {
+	__u64	id;		/* lindivert_slot_hdr.id */
+	__u32	verdict;	/* LINDIVERT_V_* */
 	__u32	status;		/* out: 0, or an errno. ENOENT: no such held packet (already resumed, dropped or expired).
 				 *      EINVAL: nothing was done and the packet stays held (an unknown verdict, a field a verdict does not use
 				 *      that is not 0, or for RESUME_MOD bad bytes: not IPv4, lengths that do not fit) */
 	__u64	data;		/* RESUME_MOD: user pointer to the packet; must be 0 for RESUME and DROP */
-	__u32	len;		/* RESUME_MOD: bytes at `data`, at most SWDIV_MAX_PACKET; bytes beyond the IP total length are ignored; 0 for RESUME and DROP */
-	__u32	flags;		/* RESUME_MOD: SWDIV_CALC_*; 0 for RESUME and DROP */
+	__u32	len;		/* RESUME_MOD: bytes at `data`, at most LINDIVERT_MAX_PACKET; bytes beyond the IP total length are ignored; 0 for RESUME and DROP */
+	__u32	flags;		/* RESUME_MOD: LINDIVERT_CALC_*; 0 for RESUME and DROP */
 };
-#define SWDIV_MAX_PACKET	65535
+#define LINDIVERT_MAX_PACKET	65535
 
-struct swdiv_verdict_args {
-	__u64	items;		/* user pointer to struct swdiv_verdict[count] */
-	__u32	count;		/* 1 .. SWDIV_MAX_VERDICTS */
+struct lindivert_verdict_args {
+	__u64	items;		/* user pointer to struct lindivert_verdict[count] */
+	__u32	count;		/* 1 .. LINDIVERT_MAX_VERDICTS */
 	__u32	reserved;
 };
-#define SWDIV_MAX_VERDICTS	4096
+#define LINDIVERT_MAX_VERDICTS	4096
 
 /*
  * LINDIVERT_IOC_INJECT: delivers a packet that never went through the stack as if it had been received on `ifindex`: it goes
@@ -125,10 +125,10 @@ struct swdiv_verdict_args {
  * handle"). The handle must be started. The skip is by CPU and covers the synchronous part of the call, so it does not hold when
  * receive packet steering moves the packet to another CPU.
  */
-struct swdiv_inject_args {
+struct lindivert_inject_args {
 	__u64	data;		/* user pointer to the IPv4 packet */
 	__u32	len;
-	__u32	flags;		/* SWDIV_CALC_* */
+	__u32	flags;		/* LINDIVERT_CALC_* */
 	__u32	ifindex;	/* the interface it is received on, in the caller's network namespace */
 	__u32	reserved;
 };
@@ -138,101 +138,101 @@ struct swdiv_inject_args {
  * WinDivert-style filter string. Layout: an array of instructions executed from index 0; a test that holds goes on to the next
  * instruction, one that does not (or whose field is absent) jumps FORWARD to `fail`, which is the first instruction of the next
  * clause; ACCEPT ends the program with a match; running off the end means no match. Jumps only go forward, so every program
- * terminates within SWDIV_MAX_INSNS steps, and the kernel verifies that (and the rest below) before it accepts a program.
+ * terminates within LINDIVERT_MAX_INSNS steps, and the kernel verifies that (and the rest below) before it accepts a program.
  *
  * Values are host-order integers: addresses as 0x0A0A0102 for 10.10.1.2, ports as 80. A field of a protocol the packet does not
  * have (a TCP port of a UDP packet, any L4 field of a later fragment or of a header cut short) is absent and every test of it fails,
- * whether it is ==, != or a range. Everything is read from the first SWDIV_VM_PREFIX bytes of the IP packet.
+ * whether it is ==, != or a range. Everything is read from the first LINDIVERT_VM_PREFIX bytes of the IP packet.
  */
-#define SWDIV_MAX_INSNS		4096
-#define SWDIV_MAX_SETS		64
-#define SWDIV_MAX_SET_ELEMS	65536		/* per set (a port set counts its ranges) */
-#define SWDIV_MAX_TOTAL_ELEMS	(1U << 20)	/* over all sets of a program */
-#define SWDIV_VM_PREFIX		256
+#define LINDIVERT_MAX_INSNS		4096
+#define LINDIVERT_MAX_SETS		64
+#define LINDIVERT_MAX_SET_ELEMS	65536		/* per set (a port set counts its ranges) */
+#define LINDIVERT_MAX_TOTAL_ELEMS	(1U << 20)	/* over all sets of a program */
+#define LINDIVERT_VM_PREFIX		256
 
-struct swdiv_insn {
-	__u16	op;		/* SWDIV_OP_* */
+struct lindivert_insn {
+	__u16	op;		/* LINDIVERT_OP_* */
 	__u16	fail;		/* where to continue when the test fails: index > this one, <= n_insns (n_insns = no match) */
-	__u16	src;		/* SWDIV_SRC_*: the value a test looks at */
-	__u16	k;		/* RAW_BYTE and *_PAYLOAD_BYTE: the offset, < SWDIV_VM_PREFIX; zero otherwise */
+	__u16	src;		/* LINDIVERT_SRC_*: the value a test looks at */
+	__u16	k;		/* RAW_BYTE and *_PAYLOAD_BYTE: the offset, < LINDIVERT_VM_PREFIX; zero otherwise */
 	__u32	a;		/* the value to compare with, the mask, the lower bound or the set number */
 	__u32	b;		/* MASK_EQ: the value the masked field must have; RANGE: the upper bound; zero otherwise */
 };
 
-#define SWDIV_OP_ACCEPT		1	/* the packet matches (all other fields zero) */
-#define SWDIV_OP_EQ		2	/* src == a */
-#define SWDIV_OP_NE		3
-#define SWDIV_OP_LT		4
-#define SWDIV_OP_LE		5
-#define SWDIV_OP_GT		6
-#define SWDIV_OP_GE		7
-#define SWDIV_OP_MASK_EQ	8	/* (src & a) == b */
-#define SWDIV_OP_RANGE		9	/* a <= src <= b */
-#define SWDIV_OP_IN_SET		10	/* src is in set number a */
-#define SWDIV_OP_NOT_IN_SET	11	/* src is present and not in set number a */
+#define LINDIVERT_OP_ACCEPT		1	/* the packet matches (all other fields zero) */
+#define LINDIVERT_OP_EQ		2	/* src == a */
+#define LINDIVERT_OP_NE		3
+#define LINDIVERT_OP_LT		4
+#define LINDIVERT_OP_LE		5
+#define LINDIVERT_OP_GT		6
+#define LINDIVERT_OP_GE		7
+#define LINDIVERT_OP_MASK_EQ	8	/* (src & a) == b */
+#define LINDIVERT_OP_RANGE		9	/* a <= src <= b */
+#define LINDIVERT_OP_IN_SET		10	/* src is in set number a */
+#define LINDIVERT_OP_NOT_IN_SET	11	/* src is present and not in set number a */
 
-#define SWDIV_SRC_IP_PROTO	1
-#define SWDIV_SRC_IP_SRC	2
-#define SWDIV_SRC_IP_DST	3
-#define SWDIV_SRC_IP_TTL	4
-#define SWDIV_SRC_IP_TOTLEN	5
-#define SWDIV_SRC_IP_FRAG	6	/* the flags and fragment offset word, masked with 0x3fff (more-fragments and offset) */
-#define SWDIV_SRC_RAW_BYTE	7	/* byte k of the IP packet */
-#define SWDIV_SRC_TCP_SPORT	10
-#define SWDIV_SRC_TCP_DPORT	11
-#define SWDIV_SRC_UDP_SPORT	12
-#define SWDIV_SRC_UDP_DPORT	13
-#define SWDIV_SRC_TCP_FLAGS	14
-#define SWDIV_SRC_TCP_PAYLOAD_BYTE	15	/* byte k of the TCP payload (absent when it lies beyond the prefix or the packet) */
-#define SWDIV_SRC_UDP_PAYLOAD_BYTE	16
-#define SWDIV_SRC_TCP_PAYLOAD_LEN	17
-#define SWDIV_SRC_UDP_PAYLOAD_LEN	18
-#define SWDIV_SRC_IN_IFINDEX	30
-#define SWDIV_SRC_OUT_IFINDEX	31
-#define SWDIV_SRC_MARK		32
-#define SWDIV_SRC_OUTBOUND	33	/* 1 on the FORWARD and LOCAL_OUT hooks, where a packet counts as outbound */
-#define SWDIV_SRC_LOOPBACK	34
-#define SWDIV_SRC_PKT_LEN	35	/* the whole packet's length, not only the prefix */
-#define SWDIV_SRC_HOOK		36	/* the netfilter hook the packet is at: 1 LOCAL_IN, 2 FORWARD, 3 LOCAL_OUT */
+#define LINDIVERT_SRC_IP_PROTO	1
+#define LINDIVERT_SRC_IP_SRC	2
+#define LINDIVERT_SRC_IP_DST	3
+#define LINDIVERT_SRC_IP_TTL	4
+#define LINDIVERT_SRC_IP_TOTLEN	5
+#define LINDIVERT_SRC_IP_FRAG	6	/* the flags and fragment offset word, masked with 0x3fff (more-fragments and offset) */
+#define LINDIVERT_SRC_RAW_BYTE	7	/* byte k of the IP packet */
+#define LINDIVERT_SRC_TCP_SPORT	10
+#define LINDIVERT_SRC_TCP_DPORT	11
+#define LINDIVERT_SRC_UDP_SPORT	12
+#define LINDIVERT_SRC_UDP_DPORT	13
+#define LINDIVERT_SRC_TCP_FLAGS	14
+#define LINDIVERT_SRC_TCP_PAYLOAD_BYTE	15	/* byte k of the TCP payload (absent when it lies beyond the prefix or the packet) */
+#define LINDIVERT_SRC_UDP_PAYLOAD_BYTE	16
+#define LINDIVERT_SRC_TCP_PAYLOAD_LEN	17
+#define LINDIVERT_SRC_UDP_PAYLOAD_LEN	18
+#define LINDIVERT_SRC_IN_IFINDEX	30
+#define LINDIVERT_SRC_OUT_IFINDEX	31
+#define LINDIVERT_SRC_MARK		32
+#define LINDIVERT_SRC_OUTBOUND	33	/* 1 on the FORWARD and LOCAL_OUT hooks, where a packet counts as outbound */
+#define LINDIVERT_SRC_LOOPBACK	34
+#define LINDIVERT_SRC_PKT_LEN	35	/* the whole packet's length, not only the prefix */
+#define LINDIVERT_SRC_HOOK		36	/* the netfilter hook the packet is at: 1 LOCAL_IN, 2 FORWARD, 3 LOCAL_OUT */
 
-#define SWDIV_SET_IPV4		1	/* n addresses, sorted ascending without duplicates */
-#define SWDIV_SET_PORTS		2	/* n ranges as (lo, hi) pairs of u32, ascending, not overlapping, hi <= 65535 */
+#define LINDIVERT_SET_IPV4		1	/* n addresses, sorted ascending without duplicates */
+#define LINDIVERT_SET_PORTS		2	/* n ranges as (lo, hi) pairs of u32, ascending, not overlapping, hi <= 65535 */
 
-struct swdiv_set_desc {
-	__u32	kind;		/* SWDIV_SET_* */
+struct lindivert_set_desc {
+	__u32	kind;		/* LINDIVERT_SET_* */
 	__u32	n;
 	__u64	elems;		/* user pointer to n u32 (IPv4) or 2n u32 (ports) */
 };
 
 /* LINDIVERT_IOC_SET_PROGRAM: replaces the handle's program atomically, also while it is started (packets in flight see the old or
  * the new program, never a mixture). The program is copied, then verified; nothing about it is trusted. */
-struct swdiv_program_args {
-	__u64	insns;		/* user pointer to struct swdiv_insn[n_insns]; n_insns = 0 is a program that matches nothing */
+struct lindivert_program_args {
+	__u64	insns;		/* user pointer to struct lindivert_insn[n_insns]; n_insns = 0 is a program that matches nothing */
 	__u32	n_insns;
 	__u32	n_sets;
-	__u64	sets;		/* user pointer to struct swdiv_set_desc[n_sets] */
+	__u64	sets;		/* user pointer to struct lindivert_set_desc[n_sets] */
 	__u64	reserved;
 };
 
 #define LINDIVERT_IOC_VERSION	_IOR('s', 0x10, __u32)
-#define LINDIVERT_IOC_OPEN	_IOWR('s', 0x11, struct swdiv_open_args)
-#define LINDIVERT_IOC_SET_FILTER	_IOW('s', 0x12, struct swdiv_tuple)
+#define LINDIVERT_IOC_OPEN	_IOWR('s', 0x11, struct lindivert_open_args)
+#define LINDIVERT_IOC_SET_FILTER	_IOW('s', 0x12, struct lindivert_tuple)
 #define LINDIVERT_IOC_START	_IO('s', 0x13)
 #define LINDIVERT_IOC_STOP	_IO('s', 0x14)
-#define LINDIVERT_IOC_STATS	_IOR('s', 0x15, struct swdiv_stats)
-#define LINDIVERT_IOC_VERDICT	_IOWR('s', 0x16, struct swdiv_verdict_args)
-#define LINDIVERT_IOC_INJECT	_IOW('s', 0x17, struct swdiv_inject_args)
-#define LINDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct swdiv_program_args)
+#define LINDIVERT_IOC_STATS	_IOR('s', 0x15, struct lindivert_abi_stats)
+#define LINDIVERT_IOC_VERDICT	_IOWR('s', 0x16, struct lindivert_verdict_args)
+#define LINDIVERT_IOC_INJECT	_IOW('s', 0x17, struct lindivert_inject_args)
+#define LINDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct lindivert_program_args)
 
 /*
  * Memory layout of the ring (mmap offset 0, read-only for user space):
- *   [ hdr_bytes: struct swdiv_ring_hdr ][ slots * slot_bytes ]
+ *   [ hdr_bytes: struct lindivert_ring_hdr ][ slots * slot_bytes ]
  * The consumer index lives on its own writable page (mmap offset `cons_offset`), so the kernel never has to trust a word
  * in memory that user space can write for anything but "how far has the reader got" (and clamps it).
  */
 #define LINDIVERT_SLOT_HDR_BYTES 48
 
-struct swdiv_ring_hdr {
+struct lindivert_ring_hdr {
 	__u32	abi;
 	__u32	slots;
 	__u32	slot_bytes;
@@ -242,10 +242,10 @@ struct swdiv_ring_hdr {
 	__u8	pad1[60];
 };
 
-#define SWDIV_SLOT_F_TRUNCATED	0x0001	/* caplen < len */
-#define SWDIV_SLOT_F_HELD	0x0002	/* the packet is held: `id` takes a verdict */
+#define LINDIVERT_SLOT_F_TRUNCATED	0x0001	/* caplen < len */
+#define LINDIVERT_SLOT_F_HELD	0x0002	/* the packet is held: `id` takes a verdict */
 
-struct swdiv_slot_hdr {
+struct lindivert_slot_hdr {
 	__u64	timestamp_ns;	/* CLOCK_REALTIME at capture */
 	__u64	id;		/* handle-unique, ascending; the key for LINDIVERT_IOC_VERDICT (0 when not held) */
 	__u32	len;		/* IP packet length */
@@ -260,7 +260,7 @@ struct swdiv_slot_hdr {
 	/* caplen bytes of packet data follow, starting at the IP header */
 };
 
-struct swdiv_cons {
+struct lindivert_cons {
 	__u32	cons;		/* free-running count of consumed slots; written by user space only */
 };
 
@@ -269,23 +269,23 @@ struct swdiv_cons {
  * check the same values); changing one means changing the ABI, see the rules at the top.
  */
 #ifdef __cplusplus
-#define SWDIV_ABI_ASSERT(cond, what) static_assert(cond, what)
+#define LINDIVERT_ABI_ASSERT(cond, what) static_assert(cond, what)
 #else
-#define SWDIV_ABI_ASSERT(cond, what) _Static_assert(cond, what)
+#define LINDIVERT_ABI_ASSERT(cond, what) _Static_assert(cond, what)
 #endif
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_tuple) == 16, "swdiv_tuple");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_open_args) == 48, "swdiv_open_args");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_stats) == 232, "swdiv_stats");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_verdict) == 32, "swdiv_verdict");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_verdict_args) == 16, "swdiv_verdict_args");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_inject_args) == 24, "swdiv_inject_args");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_insn) == 16, "swdiv_insn");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_set_desc) == 16, "swdiv_set_desc");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_program_args) == 32, "swdiv_program_args");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_ring_hdr) == 128 && __builtin_offsetof(struct swdiv_ring_hdr, prod) == 64, "swdiv_ring_hdr");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_slot_hdr) == 48, "swdiv_slot_hdr");
-SWDIV_ABI_ASSERT(sizeof(struct swdiv_cons) == 4, "swdiv_cons");
-SWDIV_ABI_ASSERT(LINDIVERT_IOC_VERSION == 0x80047310u && LINDIVERT_IOC_OPEN == 0xc0307311u && LINDIVERT_IOC_SET_FILTER == 0x40107312u &&
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_tuple) == 16, "lindivert_tuple");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_open_args) == 48, "lindivert_open_args");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_abi_stats) == 232, "lindivert_abi_stats");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_verdict) == 32, "lindivert_verdict");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_verdict_args) == 16, "lindivert_verdict_args");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_inject_args) == 24, "lindivert_inject_args");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_insn) == 16, "lindivert_insn");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_set_desc) == 16, "lindivert_set_desc");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_program_args) == 32, "lindivert_program_args");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_ring_hdr) == 128 && __builtin_offsetof(struct lindivert_ring_hdr, prod) == 64, "lindivert_ring_hdr");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_slot_hdr) == 48, "lindivert_slot_hdr");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_cons) == 4, "lindivert_cons");
+LINDIVERT_ABI_ASSERT(LINDIVERT_IOC_VERSION == 0x80047310u && LINDIVERT_IOC_OPEN == 0xc0307311u && LINDIVERT_IOC_SET_FILTER == 0x40107312u &&
 		 LINDIVERT_IOC_START == 0x7313u && LINDIVERT_IOC_STOP == 0x7314u && LINDIVERT_IOC_STATS == 0x80e87315u &&
 		 LINDIVERT_IOC_VERDICT == 0xc0107316u && LINDIVERT_IOC_INJECT == 0x40187317u && LINDIVERT_IOC_SET_PROGRAM == 0x40207318u,
 		 "ioctl numbers");

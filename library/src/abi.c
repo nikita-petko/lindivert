@@ -27,7 +27,7 @@ int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_
 		return -1;
 	}
 
-	struct swdiv_stats value;
+	struct lindivert_abi_stats value;
 	if (ioctl(lindivert_fd(handle), LINDIVERT_IOC_STATS, &value) < 0)
 		return -1;
 
