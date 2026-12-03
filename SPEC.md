@@ -1,9 +1,8 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 1.1. This document records the module identity and
-the current user-space library contract. The remaining packet operations and
-their full semantics listed in §8.5 of the lagsw PoC document remain to be
-specified before they become stable public API.
+**Status:** draft, increment 1.2. This document records the module identity
+and current user-space library contract. The standalone filter compile,
+evaluate and format helpers, and blocking receive options, remain planned.
 
 ## Names and boundary
 
@@ -228,7 +227,8 @@ compiled filter; null arguments fail with `EINVAL`.
 
 The shared filter lexer, parser, AST, and typed compiler are maintained in
 `library/src/filter/`. The lagsw NFQUEUE and TC integrations build and reuse
-that implementation rather than maintaining parser copies.
+that implementation rather than maintaining parser copies. The accepted
+filter language and error mapping are defined below.
 
 ## Implemented API: IPv4 checksum calculation
 
@@ -296,7 +296,75 @@ null pointers fail with `EINVAL`, insufficient capacity (including space for
 the terminator) fails with `ENOSPC`, and the output buffer is unchanged on
 failure.
 
-## Not yet specified
+## Filter grammar and error mapping
 
-Next increments must define the complete filter grammar and finalize the
-precise public error mapping.
+The filter is case-sensitive. Whitespace is ignored, and an empty or
+whitespace-only filter matches every IPv4 packet on the selected hooks. The
+grammar is:
+
+```text
+filter       = [ expression ] ;
+expression   = disjunction ;
+disjunction  = conjunction, { ( "or" | "||" ), conjunction } ;
+conjunction  = unary, { ( "and" | "&&" ), unary } ;
+unary        = ( "not" | "!" ), unary
+             | "(", expression, ")"
+             | atom ;
+atom         = "true" | "false" | "ip" | "ipv6" | "tcp" | "udp"
+             | "outbound" | "inbound"
+             | tcp-flag, [ comparison, integer ]
+             | address-field, comparison, ipv4-address
+             | port-field, comparison, integer
+             | "ifIdx", comparison, integer ;
+comparison   = "==" | "!=" ;
+tcp-flag     = "tcp.Fin" | "tcp.Syn" | "tcp.Rst"
+             | "tcp.Psh" | "tcp.Ack" | "tcp.Urg" ;
+address-field = "ip.SrcAddr" | "ip.DstAddr" | "ip.Addr" ;
+port-field   = "tcp.SrcPort" | "tcp.DstPort"
+             | "udp.SrcPort" | "udp.DstPort" ;
+ipv4-address = dotted-decimal IPv4 address ;
+integer      = decimal | octal | hexadecimal ;
+```
+
+Unary `not`/`!` binds more tightly than `and`/`&&`, which binds more tightly
+than `or`/`||`; operators at the same level associate left to right.
+`integer` uses C base-0 notation: decimal, a leading-zero octal value, or a
+`0x` hexadecimal value. Ports are limited to 0–65535 and `ifIdx` to
+0–4294967295. TCP-flag comparison values are limited to 0 or 1. IPv4 addresses
+are parsed as dotted-decimal addresses.
+
+`ip` matches the module's IPv4 traffic; `ipv6` is recognized but cannot match
+in this IPv4-only module. `tcp` and `udp` test the IP protocol. A bare TCP flag
+tests whether that bit is set; `== 0` and `!= 1` test that it is clear, while
+`== 1` and `!= 0` test that it is set. `ip.Addr == A` matches when either
+address is `A`; `ip.Addr != A` requires both addresses to differ from `A`.
+TCP flags and transport ports require the corresponding transport header;
+tests of an absent field fail even when negated.
+
+`outbound` selects local-output traffic and `inbound` selects local-input
+traffic. Forwarded packets are treated as outbound. `ifIdx` matches the input
+interface on local-input traffic and output interface on local-output traffic;
+on forwarded traffic, equality matches either interface and inequality
+requires both interfaces to differ. Without layer flags, the compiler selects
+local input and output hooks. `LINDIVERT_FLAG_FORWARD_ONLY` selects only the
+forward hook; `LINDIVERT_FLAG_INCLUDE_FORWARD` adds it to matching
+non-inbound traffic. Those flags cannot be combined. `LINDIVERT_FLAG_SNIFF`
+changes hold behavior, not filter selection.
+
+The compiler lowers boolean expressions to disjunctive rules. It rejects
+filters that expand beyond 512 clauses or 1024 hook rules, exceed 4096
+instructions, use more than 64 sets, exceed 65536 elements in one set, or
+exceed 1048576 set elements in total.
+
+For `lindivert_validate_filter()` and filter validation in
+`lindivert_open()`, null filters, invalid flags, unsupported terms/operators,
+invalid literals, and complexity/verifier failures return `-1` with `errno`
+set to `EINVAL`. Allocation failure returns `ENOMEM`. A non-null
+`filter_error` is cleared on entry and success; on filter errors it receives a
+null-terminated message and a zero-based byte offset into the input. The
+position identifies the offending token for lexical, syntax and literal
+errors; errors not tied to an input token (including complexity limits) use
+position zero. The message is truncated, if necessary, to fit its
+256-byte buffer. `lindivert_open()` also sets a message for null options.
+After successful local validation, device, ABI and system-call failures are
+returned through `errno` and leave `filter_error` clear.
