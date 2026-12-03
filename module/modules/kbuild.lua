@@ -1,10 +1,10 @@
--- Helpers of the kmod.module rule (kmod/xmake.lua).
+-- Helpers of the lindivert.module rule (lindivert/xmake.lua).
 import("core.base.option")
 import("core.project.config")
 
--- The kernel build directory modules are built against: --kmod_kdir, else $KDIR, else the running kernel's.
+-- The kernel build directory modules are built against: --lindivert_kdir, else $KDIR, else the running kernel's.
 function kernel_dir()
-    local dir = config.get("kmod_kdir")
+    local dir = config.get("lindivert_kdir")
     if not dir or #dir == 0 then
         dir = os.getenv("KDIR")
     end
@@ -23,7 +23,7 @@ function check_kernel_dir()
     if not is_prepared(kdir) then
         raise("kernel build directory '%s' is missing or not prepared for modules.\n"
             .. "Install the kernel headers of the running kernel (Arch: linux-headers, Debian/Ubuntu: linux-headers-$(uname -r), Fedora: kernel-devel)\n"
-            .. "or point to another kernel with `xmake f --kmod_kdir=<dir>`.", kdir)
+            .. "or point to another kernel with `xmake f --lindivert_kdir=<dir>`.", kdir)
     end
 end
 
@@ -43,11 +43,11 @@ function can_build(kdir)
 end
 
 -- Appends the signature the kernel checks when it enforces module signatures (Secure Boot, lockdown, module.sig_enforce) with the kernel's
--- own tool. The key and certificate come from `xmake f --kmod_sign_key=<private key or pkcs11 URI> --kmod_sign_cert=<x509 certificate>`;
+-- own tool. The key and certificate come from `xmake f --lindivert_sign_key=<private key or pkcs11 URI> --lindivert_sign_cert=<x509 certificate>`;
 -- the certificate has to be trusted by the kernel (the build key of a distribution kernel, or one enrolled with `mokutil --import`).
 -- Returns the arguments of the command, or nil when signing is not configured.
 function sign_command(kdir, file)
-    local key, cert = config.get("kmod_sign_key"), config.get("kmod_sign_cert")
+    local key, cert = config.get("lindivert_sign_key"), config.get("lindivert_sign_cert")
     if not key or #key == 0 or not cert or #cert == 0 then
         return nil
     end
@@ -55,7 +55,7 @@ function sign_command(kdir, file)
     if not os.isfile(tool) then
         raise("module signing needs %s (it is part of the kernel headers package or of a prepared kernel tree)", tool)
     end
-    return tool, {config.get("kmod_sign_hash") or "sha256", key, cert, file}
+    return tool, {config.get("lindivert_sign_hash") or "sha256", key, cert, file}
 end
 
 -- Flags that make a source file parse the way kbuild compiles it. This is NOT the kbuild command line (which the kernel build
@@ -110,7 +110,7 @@ local function syntax_flags(target, kdir, srcroot, file)
     for _, dir in ipairs(target:get("includedirs") or {}) do
         table.insert(flags, "-I" .. path.absolute(dir, os.projectdir()))
     end
-    for _, define in ipairs(table.wrap(target:values("kmod.defines"))) do
+    for _, define in ipairs(table.wrap(target:values("lindivert.defines"))) do
         table.insert(flags, "-D" .. define)
     end
     return compiler, flags
@@ -130,17 +130,17 @@ function build_commands(target, batchcmds, opt)
     local ko = target:targetfile()
 
     local sources, objects, found = {}, {}, {}
-    for _, pattern in ipairs(target:data("kmod.sources")) do
+    for _, pattern in ipairs(target:data("lindivert.sources")) do
         for _, file in ipairs(os.files(path.absolute(pattern, os.projectdir()))) do
             table.insert(found, file)
         end
     end
     for _, file in ipairs(found) do
         if not file:endswith(".c") then
-            raise("kmod.module only builds C sources, got '%s'", file)
+            raise("lindivert.module only builds C sources, got '%s'", file)
         end
         local relative = path.relative(file, srcroot)
-        assert(not relative:startswith(".."), "kmod.module sources must live below the target's xmake.lua directory: " .. file)
+        assert(not relative:startswith(".."), "lindivert.module sources must live below the target's xmake.lua directory: " .. file)
         table.insert(sources, file)
         table.insert(objects, (relative:gsub("%.c$", ".o")))
     end
@@ -152,7 +152,7 @@ function build_commands(target, batchcmds, opt)
     for _, dir in ipairs(target:get("includedirs") or {}) do
         table.insert(flags, "-I" .. path.absolute(dir, os.projectdir()))
     end
-    for _, define in ipairs(table.wrap(target:values("kmod.defines"))) do
+    for _, define in ipairs(table.wrap(target:values("lindivert.defines"))) do
         table.insert(flags, "-D" .. define)
     end
     if config.get("mode") == "debug" then
@@ -173,7 +173,7 @@ function build_commands(target, batchcmds, opt)
         io.writefile(kbuild_file, kbuild_text)
     end
 
-    batchcmds:show_progress(opt.progress, "${color.build.target}building.kmod %s", name)
+    batchcmds:show_progress(opt.progress, "${color.build.target}building.lindivert %s", name)
 
     -- Checks the sources with the kernel's headers first. Its result is ignored (kbuild below is the judge); it exists so that
     -- the project generators learn how the module sources are compiled, which is what IntelliSense (clangd, cpptools) uses.
@@ -202,7 +202,7 @@ function build_commands(target, batchcmds, opt)
     -- Inputs: every source and header of the target, the generated Kbuild, and the kernel it is built against
     local release = try { function () return io.readfile(path.join(kdir, "include/config/kernel.release")) end } or kdir
     batchcmds:add_depfiles(sources, target:headerfiles() or {})
-    batchcmds:add_depvalues(kbuild_text, kdir, release, config.get("kmod_sign_key"), config.get("kmod_sign_cert"), config.get("kmod_sign_hash"))
+    batchcmds:add_depvalues(kbuild_text, kdir, release, config.get("lindivert_sign_key"), config.get("lindivert_sign_cert"), config.get("lindivert_sign_hash"))
     batchcmds:set_depmtime(os.mtime(ko))
     batchcmds:set_depcache(target:dependfile(ko))
 end

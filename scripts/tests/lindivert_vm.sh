@@ -2,9 +2,9 @@
 # Runs a script as root inside a throw-away QEMU virtual machine that boots the HOST's kernel image, so kernel modules can be loaded,
 # exercised and crashed without touching the host kernel and without root. Needs qemu-system-x86_64, /dev/kvm, /boot/vmlinuz-linux
 # (readable), the kernel module tree of the same kernel under /usr/lib/modules and the usual host tools (bash, iproute2, util-linux,
-# kmod). Everything the VM runs is copied from the host into an initramfs; nothing is installed.
+# lindivert). Everything the VM runs is copied from the host into an initramfs; nothing is installed.
 #
-# usage: scripts/tests/kmod_vm.sh [--mem MB] [--cpus N] [--timeout SEC] [--modules "m1 m2"] [--slub-debug FLAGS] [--keep] [--file F]... -- script [args...]
+# usage: scripts/tests/lindivert_vm.sh [--mem MB] [--cpus N] [--timeout SEC] [--modules "m1 m2"] [--slub-debug FLAGS] [--keep] [--file F]... -- script [args...]
 #   --file F      also copy F into the VM at /opt/<basename F> (modules, test tools; the script is copied to /opt/run.sh)
 #   --modules     kernel modules (with dependencies) available to `modprobe` in the VM
 #   --python MODS Python 3 with just the standard-library modules MODS (space separated, plus what they import) in the VM: a few MB instead
@@ -52,7 +52,7 @@ modroot="/usr/lib/modules/$release"
 [ -d "$modroot" ] || { echo "no module tree $modroot for the kernel image ($release)" >&2; exit 1; }
 [ -w /dev/kvm ] || { echo "/dev/kvm is not writable: KVM is required" >&2; exit 1; }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/kmodvm.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/lindivertvm.XXXXXX")"
 [ "$keep" = 1 ] || trap 'rm -rf "$work"' EXIT
 img="$work/initramfs"
 stage="$work/root"
@@ -89,7 +89,7 @@ for tool in bash sh ls cat sleep echo mkdir rm cp mv ln date kill sort head tail
 	ip nsenter unshare setpriv insmod rmmod lsmod modprobe depmod modinfo nft ping ss; do
 	copy_bin "$tool" || echo "note: $tool is not a program on the host, skipped" >&2
 done
-# kmod's tools are symlinks to one binary: copy_bin followed them, which stored the same program under each name, so that works.
+# lindivert's tools are symlinks to one binary: copy_bin followed them, which stored the same program under each name, so that works.
 for lib in /usr/lib/libnss_files.so.2; do [ -e "$lib" ] && put "$lib"; done
 
 # Python: the interpreter, its library, and exactly the standard-library files that importing the requested modules loads on the host

@@ -2,9 +2,9 @@
 # Lets lagsw's kernel-module backend run without root: installs the udev rule that opens /dev/swdivert to a group (70-swdivert.rules, next to
 # this script), creates the group, adds users to it and optionally gives the lagsw executable the capabilities it needs.
 #
-# usage: setup_kmod_access.sh install [--group lagsw] [--user NAME]... [--lagsw PATH] [--dry-run]
-#        setup_kmod_access.sh remove  [--group lagsw] [--dry-run]
-#        setup_kmod_access.sh status  [--group lagsw] [--lagsw PATH]
+# usage: setup_lindivert_access.sh install [--group lagsw] [--user NAME]... [--lagsw PATH] [--dry-run]
+#        setup_lindivert_access.sh remove  [--group lagsw] [--dry-run]
+#        setup_lindivert_access.sh status  [--group lagsw] [--lagsw PATH]
 #
 #   --group NAME   the group the device is opened to (default lagsw; the rule file names it and is rewritten to the one given here)
 #   --user NAME    add this user to the group (repeatable; the user that ran sudo is added when none is given). A running session

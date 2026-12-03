@@ -16,6 +16,6 @@ xmake build lindivert_vm_test
 xmake run lindivert_vm_test
 ```
 
-`swdivert_echo` and `kmod_echo_test` provide an optional end-to-end module
-integration check; `scripts/tests/test_kmod_echo.sh` loads the test module and
+`swdivert_echo` and `lindivert_echo_test` provide an optional end-to-end module
+integration check; `scripts/tests/test_lindivert_echo.sh` loads the test module and
 therefore requires root.
