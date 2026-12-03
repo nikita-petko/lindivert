@@ -18,6 +18,7 @@ struct lindivert_handle {
 	size_t consumer_bytes;
 	struct lindivert_ring_view ring;
 	uint32_t hooks;
+	uint32_t shutdown;
 	int started;
 };
 
@@ -165,6 +166,18 @@ int lindivert_fd(const struct lindivert_handle* handle)
 	return handle->fd;
 }
 
+int lindivert_shutdown(struct lindivert_handle* handle, uint32_t how)
+{
+	if (handle == NULL || how == 0 || (how & ~LINDIVERT_SHUTDOWN_BOTH) != 0) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (ioctl(handle->fd, LINDIVERT_IOC_SHUTDOWN, &how) < 0)
+		return -1;
+	__atomic_fetch_or(&handle->shutdown, how, __ATOMIC_RELEASE);
+	return 0;
+}
+
 int lindivert_get_hooks(const struct lindivert_handle* handle, uint32_t* hooks)
 {
 	if (handle == NULL || hooks == NULL) {
@@ -192,6 +205,8 @@ int lindivert_receive(struct lindivert_handle* handle,
 		return -1;
 	}
 	if (lindivert_ring_avail(&handle->ring) == 0) {
+		if (__atomic_load_n(&handle->shutdown, __ATOMIC_ACQUIRE) & LINDIVERT_SHUTDOWN_RECV)
+			return 0;
 		errno = EAGAIN;
 		return -1;
 	}

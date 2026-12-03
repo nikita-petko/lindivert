@@ -82,6 +82,31 @@ static void lindivert_stop(struct lindivert_handle *handle)
 	handle->started = false;
 }
 
+static int lindivert_do_shutdown(struct lindivert_handle *handle, void __user *argp)
+{
+	__u32 how;
+
+	if (copy_from_user(&how, argp, sizeof(how)))
+		return -EFAULT;
+	if (!how || (how & ~(LINDIVERT_SHUTDOWN_F_RECV | LINDIVERT_SHUTDOWN_F_SEND)))
+		return -EINVAL;
+	if (!handle->started)
+		return -EINVAL;
+
+	if (how & LINDIVERT_SHUTDOWN_F_RECV)
+		WRITE_ONCE(handle->recv_shutdown, true);
+	if (how & LINDIVERT_SHUTDOWN_F_SEND) {
+		WRITE_ONCE(handle->send_shutdown, true);
+		if (handle->hold_mode)
+			lindivert_hold_flush(handle);
+	}
+	if (how & LINDIVERT_SHUTDOWN_F_RECV) {
+		synchronize_net();
+		wake_up_interruptible(&handle->wq);
+	}
+	return 0;
+}
+
 static int lindivert_release(struct inode *inode, struct file *file)
 {
 	struct lindivert_handle *handle = file->private_data;
@@ -199,11 +224,14 @@ static long lindivert_ioctl(struct file *file, unsigned int cmd, unsigned long a
 	case LINDIVERT_IOC_STOP:
 		lindivert_stop(handle);
 		break;
+	case LINDIVERT_IOC_SHUTDOWN:
+		ret = lindivert_do_shutdown(handle, argp);
+		break;
 	case LINDIVERT_IOC_VERDICT:
-		ret = lindivert_hold_verdicts(handle, argp);
+		ret = READ_ONCE(handle->send_shutdown) ? -ESHUTDOWN : lindivert_hold_verdicts(handle, argp);
 		break;
 	case LINDIVERT_IOC_INJECT:
-		ret = lindivert_inject(handle, argp);
+		ret = READ_ONCE(handle->send_shutdown) ? -ESHUTDOWN : lindivert_inject(handle, argp);
 		break;
 	case LINDIVERT_IOC_STATS: {
 		struct lindivert_abi_stats stats = {};
@@ -283,12 +311,15 @@ static int lindivert_mmap(struct file *file, struct vm_area_struct *vma)
 static __poll_t lindivert_poll(struct file *file, poll_table *wait)
 {
 	struct lindivert_handle *handle = file->private_data;
+	__poll_t mask = 0;
 
 	poll_wait(file, &handle->wq, wait);
 	/* ring_ready only ever goes false -> true while the file is open; the ring is freed at release */
 	if (smp_load_acquire(&handle->ring_ready) && lindivert_ring_nonempty(&handle->ring))
-		return EPOLLIN | EPOLLRDNORM;
-	return 0;
+		mask |= EPOLLIN | EPOLLRDNORM;
+	if (READ_ONCE(handle->recv_shutdown))
+		mask |= EPOLLHUP;
+	return mask;
 }
 
 static const struct file_operations lindivert_fops = {

@@ -20,6 +20,10 @@ enum lindivert_hook {
 #define LINDIVERT_FLAG_FORWARD_ONLY 0x0002
 #define LINDIVERT_FLAG_INCLUDE_FORWARD 0x0004
 
+#define LINDIVERT_SHUTDOWN_RECV 0x0001
+#define LINDIVERT_SHUTDOWN_SEND 0x0002
+#define LINDIVERT_SHUTDOWN_BOTH (LINDIVERT_SHUTDOWN_RECV | LINDIVERT_SHUTDOWN_SEND)
+
 #define LINDIVERT_HOOK_MASK_LOCAL_IN 0x0001
 #define LINDIVERT_HOOK_MASK_FORWARD 0x0002
 #define LINDIVERT_HOOK_MASK_LOCAL_OUT 0x0004
@@ -83,7 +87,7 @@ struct lindivert_stats {
 	uint64_t resumed;	/* Held packets resumed normally. */
 	uint64_t verdict_dropped; /* Held packets dropped by a verdict. */
 	uint64_t expired;	/* Held packets resumed after their timeout. */
-	uint64_t flushed;	/* Held packets resumed on stop or close. */
+	uint64_t flushed;	/* Held packets resumed on SEND shutdown, stop, or close. */
 	uint64_t dev_dropped;	/* Held packets dropped when their device disappeared. */
 	uint64_t resume_lost;	/* Held packets that could not resume through the hook chain. */
 	uint64_t pass_unsupported; /* Packets passed because they could not be held. */
@@ -97,6 +101,7 @@ struct lindivert_stats {
 };
 
 int lindivert_get_abi_version(int fd, uint32_t* version);
+int lindivert_shutdown(struct lindivert_handle* handle, uint32_t how);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,
 										struct lindivert_filter_error* filter_error);

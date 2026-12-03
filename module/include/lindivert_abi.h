@@ -75,7 +75,7 @@ struct lindivert_abi_stats {
 	__u64	resumed;	/* held packets resumed by a RESUME verdict */
 	__u64	verdict_dropped;/* held packets dropped by a DROP verdict */
 	__u64	expired;	/* held packets resumed because nobody answered within hold_ms */
-	__u64	flushed;	/* held packets resumed when the handle was stopped or closed */
+	__u64	flushed;	/* held packets resumed on SEND shutdown, stop, or close */
 	__u64	dev_dropped;	/* held packets dropped because their network device went away */
 	__u64	resume_lost;	/* held packets dropped because the hook chain could not be resumed */
 	__u64	pass_unsupported;/* matched but not held (owned by a socket, no route, segmentation failed): let through */
@@ -94,6 +94,10 @@ struct lindivert_abi_stats {
 #define LINDIVERT_V_RESUME		1	/* continue through the remaining hooks as if the packet had never been held */
 #define LINDIVERT_V_DROP		2
 #define LINDIVERT_V_RESUME_MOD	3	/* continue with the packet replaced by data[len] (a whole IPv4 packet) */
+
+/* LINDIVERT_IOC_SHUTDOWN directions */
+#define LINDIVERT_SHUTDOWN_F_RECV	0x1
+#define LINDIVERT_SHUTDOWN_F_SEND	0x2
 
 /* lindivert_verdict.flags and lindivert_inject_args.flags */
 #define LINDIVERT_CALC_IP		0x1	/* recompute the IPv4 header checksum */
@@ -223,6 +227,7 @@ struct lindivert_program_args {
 #define LINDIVERT_IOC_VERDICT	_IOWR('s', 0x16, struct lindivert_verdict_args)
 #define LINDIVERT_IOC_INJECT	_IOW('s', 0x17, struct lindivert_inject_args)
 #define LINDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct lindivert_program_args)
+#define LINDIVERT_IOC_SHUTDOWN	_IOW('s', 0x19, __u32)
 
 /*
  * Memory layout of the ring (mmap offset 0, read-only for user space):
@@ -287,7 +292,8 @@ LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_slot_hdr) == 48, "lindivert_slot_hd
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_cons) == 4, "lindivert_cons");
 LINDIVERT_ABI_ASSERT(LINDIVERT_IOC_VERSION == 0x80047310u && LINDIVERT_IOC_OPEN == 0xc0307311u && LINDIVERT_IOC_SET_FILTER == 0x40107312u &&
 		 LINDIVERT_IOC_START == 0x7313u && LINDIVERT_IOC_STOP == 0x7314u && LINDIVERT_IOC_STATS == 0x80e87315u &&
-		 LINDIVERT_IOC_VERDICT == 0xc0107316u && LINDIVERT_IOC_INJECT == 0x40187317u && LINDIVERT_IOC_SET_PROGRAM == 0x40207318u,
+		 LINDIVERT_IOC_VERDICT == 0xc0107316u && LINDIVERT_IOC_INJECT == 0x40187317u && LINDIVERT_IOC_SET_PROGRAM == 0x40207318u &&
+		 LINDIVERT_IOC_SHUTDOWN == 0x40047319u,
 		 "ioctl numbers");
 
 #endif

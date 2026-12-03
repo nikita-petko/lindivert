@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.6. This document records the module identity and
+**Status:** draft, increment 0.7. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -52,6 +52,7 @@ consumers should not need to query the ABI version directly.
 ```c
 int lindivert_fd(const struct lindivert_handle *handle);
 int lindivert_get_hooks(const struct lindivert_handle *handle, uint32_t *hooks);
+int lindivert_shutdown(struct lindivert_handle *handle, uint32_t how);
 int lindivert_receive(struct lindivert_handle *handle, void *buffer,
                       size_t capacity, size_t *length,
                       struct lindivert_packet *packet);
@@ -99,6 +100,27 @@ the public `lindivert_stats` structure; a null handle or output pointer fails
 with `EINVAL`, and the output is unchanged on failure. The public structure
 deliberately omits the private ABI's reserved fields.
 
+## Implemented API: shutdown
+
+```c
+int lindivert_shutdown(struct lindivert_handle *handle, uint32_t how);
+```
+
+`how` is one or a bitwise combination of `LINDIVERT_SHUTDOWN_RECV` and
+`LINDIVERT_SHUTDOWN_SEND`; zero and unknown bits fail with `EINVAL`.
+`RECV` stops future packet publications but leaves packets already in the ring
+available to drain and leaves verdict submission enabled for packets already
+held. Once that ring is empty, `lindivert_receive()` returns `0` with
+`*length == 0`; `poll`/`epoll` reports hangup, along with readability while
+buffered packets remain.
+
+`SEND` disables packet verdicts and injection with `ESHUTDOWN`, resumes all
+currently held packets (counted in `flushed`), and stops holding future
+matching packets. While receive remains enabled, matching packets are still
+copied to the ring as unheld observations. `BOTH` applies both directions.
+Shutdown is idempotent and permanent for the lifetime of the handle; calling it
+before the handle is started fails with `EINVAL`.
+
 ## Implemented API: filter validation and open
 
 ```c
@@ -130,6 +152,6 @@ that implementation rather than maintaining parser copies.
 
 ## Not yet specified
 
-Next increments must define shutdown, parameter controls and stable statistics
-semantics, packet helpers, the complete filter grammar, and the precise public
-error mapping.
+Next increments must define parameter controls and stable statistics semantics,
+packet helpers, the complete filter grammar, and the precise public error
+mapping.

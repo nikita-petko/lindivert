@@ -83,6 +83,8 @@ struct lindivert_handle {
 	bool			ring_ready;
 	bool			started;
 	bool			hold_mode;
+	bool			recv_shutdown;
+	bool			send_shutdown;
 	struct lindivert_prog __rcu	*prog;		/* the filter; replaced atomically (RCU), never NULL while the handle is open */
 	s32			priority;	/* as given by the user: higher is served first */
 	struct nf_hook_ops	ops[3];		/* one per layer the handle is attached to */

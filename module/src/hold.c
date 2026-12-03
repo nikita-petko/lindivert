@@ -9,7 +9,7 @@
  *
  * Every way a held packet can leave goes through lindivert_take()/lindivert_take_id(), which remove it from the table under its lock, so
  * a packet is resumed or dropped exactly once. Nothing that holds packets may ever lose one: stop, close (including SIGKILL of
- * the reader) and a reader that stops answering all resume the packets (the "fail open" requirement of the design).
+ * the reader), SEND shutdown and a reader that stops answering all resume the packets (the "fail open" requirement of the design).
  */
 #include <linux/ip.h>
 #include <linux/jiffies.h>

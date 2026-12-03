@@ -69,6 +69,9 @@ int main(void)
 		return 19;
 	if (filter_error.message[0] == '\0')
 		return 20;
+	errno = 0;
+	if (lindivert_shutdown(NULL, LINDIVERT_SHUTDOWN_RECV) != -1 || errno != EINVAL)
+		return 21;
 	lindivert_close(NULL);
 
 	return 0;

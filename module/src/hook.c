@@ -26,12 +26,15 @@ static unsigned int lindivert_hook_bh(void *priv, struct sk_buff *skb, const str
 	if (injector && handle->nf_priority <= injector->nf_priority)
 		return NF_ACCEPT;
 
+	if (READ_ONCE(handle->recv_shutdown))
+		return NF_ACCEPT;
+
 	stats->seen++;
 	if (!lindivert_prog_match(handle, skb, state))
 		return NF_ACCEPT;
 	stats->matched++;
 
-	if (handle->hold_mode)
+	if (handle->hold_mode && !READ_ONCE(handle->send_shutdown))
 		return lindivert_hold_packet(handle, skb, state);
 
 	if (lindivert_ring_push(&handle->ring, skb, state, &truncated, 0, NULL)) {
@@ -112,7 +115,8 @@ void lindivert_wake_timer_cancel(struct lindivert_handle *handle)
 
 void lindivert_notify(struct lindivert_handle *handle)
 {
-	const unsigned int delay_us = handle->hold_mode ? READ_ONCE(hold_wake_us) : READ_ONCE(wake_us);
+	const bool holding = handle->hold_mode && !READ_ONCE(handle->send_shutdown);
+	const unsigned int delay_us = holding ? READ_ONCE(hold_wake_us) : READ_ONCE(wake_us);
 	const unsigned int batch = READ_ONCE(wake_batch);
 
 	/* A reader that is not asleep finds the packet by itself; wq_has_sleeper() is the barrier that pairs with poll_wait() */
