@@ -1,8 +1,8 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 1.2. This document records the module identity
-and current user-space library contract. The standalone filter compile,
-evaluate and format helpers, and blocking receive options, remain planned.
+**Status:** draft, increment 1.3. This document records the module identity
+and current user-space library contract. Blocking receive options remain
+planned.
 
 ## Names and boundary
 
@@ -229,6 +229,50 @@ The shared filter lexer, parser, AST, and typed compiler are maintained in
 `library/src/filter/`. The lagsw NFQUEUE and TC integrations build and reuse
 that implementation rather than maintaining parser copies. The accepted
 filter language and error mapping are defined below.
+
+## Implemented API: compiled filters
+
+```c
+int lindivert_compile_filter(const char *filter, uint32_t flags,
+                             lindivert_compiled_filter **compiled_filter,
+                             struct lindivert_filter_error *filter_error);
+int lindivert_eval_filter(const lindivert_compiled_filter *compiled_filter,
+                          const void *packet,
+                          const struct lindivert_packet *metadata,
+                          int *matches);
+int lindivert_format_filter(const lindivert_compiled_filter *compiled_filter,
+                            char *buffer, size_t capacity, size_t *length);
+void lindivert_free_filter(lindivert_compiled_filter *compiled_filter);
+```
+
+`lindivert_compile_filter()` compiles and verifies the same filter language as
+`lindivert_validate_filter()` and `lindivert_open()`, without opening the
+device. It accepts the same flags and reports filter errors in the same way.
+The output pointer is required and is set to null before compilation; success
+returns an opaque object that owns its program and can be evaluated or
+formatted repeatedly.
+
+`lindivert_eval_filter()` evaluates the compiled program against a captured
+IPv4 packet and its `lindivert_packet` metadata. It uses `captured_length` as
+the available bytes, `length` as the original packet length, the interface
+indices, and the hook. A valid hook not selected by the compiled filter
+returns success with `*matches` set to zero. IPv6 packets return success as a
+non-match; unsupported IP versions fail with `EAFNOSUPPORT`. Null arguments,
+invalid hook values, zero captured length, or a captured length greater than
+the original length fail with `EINVAL`; a truncated or malformed IPv4 header
+fails with `EMSGSIZE` or `EINVAL`. Packet fields not present in the available
+prefix, including transport fields for an absent or truncated transport
+header, do not match, even when negated. On success, `*matches` is set to 0
+or 1; it is unchanged on failure.
+
+`lindivert_format_filter()` writes a canonical expression equivalent to the
+compiled filter. `length` excludes the terminating NUL. Passing a null buffer
+with zero capacity queries the required length; otherwise capacity must be
+greater than `length` to include the terminator. Insufficient capacity fails
+with `ENOSPC`, does not modify the buffer, and still reports the required
+length. Null or inconsistent arguments fail with `EINVAL`. The compiled object
+must remain alive while any helper is using it. `lindivert_free_filter()`
+releases it and accepts a null pointer.
 
 ## Implemented API: IPv4 checksum calculation
 

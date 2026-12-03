@@ -408,7 +408,7 @@ bool compile_filter(const std::string&		   filter,
 	try
 	{
 		Node root;
-		if (filter.find_first_not_of(" \t\r\n") == std::string::npos)
+		if (filter.find_first_not_of(" \t\r\n\f\v") == std::string::npos)
 			root.value = true;
 		else
 			root = parse_filter(filter);

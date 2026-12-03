@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 typedef struct lindivert_handle lindivert_handle;
+typedef struct lindivert_compiled_filter lindivert_compiled_filter;
 
 enum lindivert_hook {
 	LINDIVERT_HOOK_LOCAL_IN = 1,
@@ -149,6 +150,19 @@ uint16_t lindivert_htons(uint16_t value);
 uint32_t lindivert_htonl(uint32_t value);
 int lindivert_format_ipv4_address(const uint8_t address[4], char* buffer, size_t capacity);
 int lindivert_format_ipv6_address(const uint8_t address[16], char* buffer, size_t capacity);
+int lindivert_compile_filter(const char* filter,
+							 uint32_t flags,
+							 lindivert_compiled_filter** compiled_filter,
+							 struct lindivert_filter_error* filter_error);
+int lindivert_eval_filter(const lindivert_compiled_filter* compiled_filter,
+						  const void* packet,
+						  const struct lindivert_packet* metadata,
+						  int* matches);
+int lindivert_format_filter(const lindivert_compiled_filter* compiled_filter,
+							char* buffer,
+							size_t capacity,
+							size_t* length);
+void lindivert_free_filter(lindivert_compiled_filter* compiled_filter);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,
 										struct lindivert_filter_error* filter_error);

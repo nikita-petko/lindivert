@@ -3,7 +3,6 @@
 #include "filter_program.h"
 
 #include <cerrno>
-#include <cstdio>
 #include <new>
 #include <string>
 #include <vector>
@@ -11,66 +10,24 @@
 namespace {
 	constexpr uint32_t kDefaultSlots = 2048;
 	constexpr uint32_t kDefaultSlotBytes = 4096;
-	constexpr uint32_t kKnownFlags =
-		LINDIVERT_FLAG_SNIFF | LINDIVERT_FLAG_FORWARD_ONLY | LINDIVERT_FLAG_INCLUDE_FORWARD;
-
-	void set_filter_error(struct lindivert_filter_error* output, uint32_t position, const char* message)
-	{
-		if (output == nullptr)
-			return;
-		output->position = position;
-		std::snprintf(output->message, sizeof(output->message), "%s", message == nullptr ? "" : message);
-	}
-
-	bool compile_filter(const char* filter,
-						uint32_t flags,
-						lindivertf::Program& program,
-						std::string& error,
-						uint32_t& position)
-	{
-		if (filter == nullptr) {
-			error = "filter must not be null";
-			position = 0;
-			return false;
-		}
-		if ((flags & ~kKnownFlags) != 0 ||
-			((flags & LINDIVERT_FLAG_FORWARD_ONLY) != 0 && (flags & LINDIVERT_FLAG_INCLUDE_FORWARD) != 0)) {
-			error = "invalid filter or layer flags";
-			position = 0;
-			return false;
-		}
-		if (!lindivertf::compile_program(filter,
-									 program,
-									 error,
-									 position,
-									 (flags & LINDIVERT_FLAG_FORWARD_ONLY) != 0,
-									 (flags & LINDIVERT_FLAG_INCLUDE_FORWARD) != 0))
-			return false;
-		error = lindivertf::verify_program(program);
-		if (!error.empty()) {
-			position = 0;
-			return false;
-		}
-		return true;
-	}
 }  // namespace
 
 extern "C" int lindivert_validate_filter(const char* filter, uint32_t flags, struct lindivert_filter_error* filter_error)
 {
 	if (filter_error != nullptr)
-		set_filter_error(filter_error, 0, "");
+		lindivertf::set_filter_error(filter_error, 0, "");
 	try {
 		lindivertf::Program program;
 		std::string error;
 		uint32_t position = 0;
-		if (!compile_filter(filter, flags, program, error, position)) {
-			set_filter_error(filter_error, position, error.c_str());
+		if (!lindivertf::compile_filter(filter, flags, program, error, position)) {
+			lindivertf::set_filter_error(filter_error, position, error.c_str());
 			errno = EINVAL;
 			return -1;
 		}
 		return 0;
 	} catch (const std::bad_alloc&) {
-		set_filter_error(filter_error, 0, "out of memory while compiling filter");
+		lindivertf::set_filter_error(filter_error, 0, "out of memory while compiling filter");
 		errno = ENOMEM;
 		return -1;
 	}
@@ -81,9 +38,9 @@ extern "C" struct lindivert_handle* lindivert_open(const char* filter,
 												   struct lindivert_filter_error* filter_error)
 {
 	if (filter_error != nullptr)
-		set_filter_error(filter_error, 0, "");
+		lindivertf::set_filter_error(filter_error, 0, "");
 	if (options == nullptr) {
-		set_filter_error(filter_error, 0, "open options must not be null");
+		lindivertf::set_filter_error(filter_error, 0, "open options must not be null");
 		errno = EINVAL;
 		return nullptr;
 	}
@@ -91,8 +48,8 @@ extern "C" struct lindivert_handle* lindivert_open(const char* filter,
 		lindivertf::Program program;
 		std::string error;
 		uint32_t position = 0;
-		if (!compile_filter(filter, options->flags, program, error, position)) {
-			set_filter_error(filter_error, position, error.c_str());
+		if (!lindivertf::compile_filter(filter, options->flags, program, error, position)) {
+			lindivertf::set_filter_error(filter_error, position, error.c_str());
 			errno = EINVAL;
 			return nullptr;
 		}
@@ -123,7 +80,7 @@ extern "C" struct lindivert_handle* lindivert_open(const char* filter,
 			return nullptr;
 		return handle;
 	} catch (const std::bad_alloc&) {
-		set_filter_error(filter_error, 0, "out of memory while compiling filter");
+		lindivertf::set_filter_error(filter_error, 0, "out of memory while compiling filter");
 		errno = ENOMEM;
 		return nullptr;
 	}

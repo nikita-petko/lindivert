@@ -48,12 +48,19 @@ int main(void)
 	struct lindivert_verdict_item verdict = {.id = 7, .action = LINDIVERT_ACTION_RESUME, .status = 1234};
 	struct lindivert_filter_error filter_error = {};
 	struct lindivert_open_options open_options = {};
+	lindivert_compiled_filter* compiled_filter = NULL;
+	struct lindivert_packet filter_metadata = {};
 	uint8_t udp[28];
 	uint8_t tcp[40];
 	uint8_t malformed[28];
 	uint8_t original[28];
+	uint8_t filter_packet[40];
+	char formatted_filter[128] = {};
+	char short_buffer[4] = {'x', 'x', 'x', 'x'};
 	uint32_t hooks = 0;
 	uint64_t param_value = 0x12345678;
+	size_t formatted_length = 0;
+	int matches = 0;
 	errno = 0;
 	if (lindivert_get_abi_version(-1, 0) != -1 || errno != EINVAL)
 		return 1;
@@ -123,6 +130,64 @@ int main(void)
 		return 19;
 	if (filter_error.message[0] == '\0')
 		return 20;
+	if (lindivert_compile_filter(" ( tcp.Syn && tcp.DstPort == 80 ) ",
+								 0,
+								 &compiled_filter,
+								 &filter_error) != 0 ||
+		filter_error.message[0] != '\0')
+		return 38;
+	if (lindivert_format_filter(compiled_filter, NULL, 0, &formatted_length) != 0 ||
+		formatted_length != strlen("tcp.Syn and tcp.DstPort == 80"))
+		return 39;
+	if (lindivert_format_filter(compiled_filter, formatted_filter, sizeof(formatted_filter), &formatted_length) != 0 ||
+		strcmp(formatted_filter, "tcp.Syn and tcp.DstPort == 80") != 0)
+		return 40;
+	formatted_length = 0;
+	errno = 0;
+	if (lindivert_format_filter(compiled_filter, short_buffer, sizeof(short_buffer), &formatted_length) != -1 ||
+		errno != ENOSPC || formatted_length != strlen(formatted_filter) || short_buffer[0] != 'x')
+		return 41;
+
+	make_ipv4(filter_packet, sizeof(filter_packet), 6);
+	filter_packet[22] = 0;
+	filter_packet[23] = 80;
+	filter_packet[32] = 0x50;
+	filter_packet[33] = 0x02;
+	filter_metadata.length = sizeof(filter_packet);
+	filter_metadata.captured_length = sizeof(filter_packet);
+	filter_metadata.hook = LINDIVERT_HOOK_LOCAL_IN;
+	if (lindivert_eval_filter(compiled_filter, filter_packet, &filter_metadata, &matches) != 0 || matches != 1)
+		return 42;
+	filter_metadata.hook = LINDIVERT_HOOK_FORWARD;
+	matches = 1;
+	if (lindivert_eval_filter(compiled_filter, filter_packet, &filter_metadata, &matches) != 0 || matches != 0)
+		return 43;
+	matches = 0x1234;
+	errno = 0;
+	if (lindivert_eval_filter(NULL, filter_packet, &filter_metadata, &matches) != -1 || errno != EINVAL ||
+		matches != 0x1234)
+		return 44;
+	lindivert_free_filter(compiled_filter);
+	compiled_filter = NULL;
+	errno = 0;
+	if (lindivert_compile_filter("unsupported", 0, &compiled_filter, &filter_error) != -1 ||
+		errno != EINVAL || compiled_filter != NULL || filter_error.position != 0 ||
+		filter_error.message[0] == '\0')
+		return 45;
+	if (lindivert_compile_filter("!(ip.Addr == 192.0.2.1 or tcp.Syn) and udp.DstPort != 53",
+								 0,
+								 &compiled_filter,
+								 &filter_error) != 0)
+		return 46;
+	if (lindivert_format_filter(compiled_filter, formatted_filter, sizeof(formatted_filter), &formatted_length) != 0 ||
+		strcmp(formatted_filter, "!(ip.Addr == 192.0.2.1 or tcp.Syn) and !udp.DstPort == 53") != 0)
+		return 47;
+	lindivert_free_filter(compiled_filter);
+	compiled_filter = NULL;
+	if (lindivert_compile_filter(formatted_filter, 0, &compiled_filter, &filter_error) != 0)
+		return 48;
+	lindivert_free_filter(compiled_filter);
+	lindivert_free_filter(NULL);
 	errno = 0;
 	if (lindivert_shutdown(NULL, LINDIVERT_SHUTDOWN_RECV) != -1 || errno != EINVAL)
 		return 21;

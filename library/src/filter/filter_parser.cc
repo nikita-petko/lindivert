@@ -234,6 +234,11 @@ namespace {
 
 Node parse_filter(const std::string& text)
 {
+	if (text.find_first_not_of(" \t\r\n\f\v") == std::string::npos) {
+		Node root;
+		root.value = true;
+		return root;
+	}
 	return Parser(tokenize(text)).parse();
 }
 

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "lindivert.h"
 #include "lindivert_abi.h"
 #include "lindivert_vm.h"
 
@@ -41,6 +42,16 @@ bool compile_program(const std::string& filter,
 					 uint32_t&			position,
 					 bool				forward			= true,
 					 bool				include_forward = false);
+
+/// Compiles and verifies a public filter, validating flags and reporting parser byte offsets.
+bool compile_filter(const char* filter,
+					uint32_t flags,
+					Program& program,
+					std::string& error,
+					uint32_t& position);
+
+/// Clears or fills the public filter diagnostic, truncating messages to fit its fixed buffer.
+void set_filter_error(struct lindivert_filter_error* output, uint32_t position, const char* message);
 
 /// Applies the kernel's checks (lindivert_vm_verify_set and lindivert_vm_verify); returns an empty string when the program would be accepted.
 std::string verify_program(const Program& program);

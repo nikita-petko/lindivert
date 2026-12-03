@@ -3,6 +3,7 @@
 #include <sys/ioctl.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 
 #include "filter/filter_compiler.h"
@@ -149,6 +150,44 @@ bool compile_program(const std::string& filter, Program& out, std::string& error
 	}
 	out = std::move(program);
 	return true;
+}
+
+bool compile_filter(const char* filter, uint32_t flags, Program& program, std::string& error, uint32_t& position)
+{
+	constexpr uint32_t known_flags =
+		LINDIVERT_FLAG_SNIFF | LINDIVERT_FLAG_FORWARD_ONLY | LINDIVERT_FLAG_INCLUDE_FORWARD;
+	if (filter == nullptr) {
+		error = "filter must not be null";
+		position = 0;
+		return false;
+	}
+	if ((flags & ~known_flags) != 0 ||
+		((flags & LINDIVERT_FLAG_FORWARD_ONLY) != 0 && (flags & LINDIVERT_FLAG_INCLUDE_FORWARD) != 0)) {
+		error = "invalid filter or layer flags";
+		position = 0;
+		return false;
+	}
+	if (!compile_program(filter,
+						 program,
+						 error,
+						 position,
+						 (flags & LINDIVERT_FLAG_FORWARD_ONLY) != 0,
+						 (flags & LINDIVERT_FLAG_INCLUDE_FORWARD) != 0))
+		return false;
+	error = verify_program(program);
+	if (!error.empty()) {
+		position = 0;
+		return false;
+	}
+	return true;
+}
+
+void set_filter_error(struct lindivert_filter_error* output, uint32_t position, const char* message)
+{
+	if (output == nullptr)
+		return;
+	output->position = position;
+	std::snprintf(output->message, sizeof(output->message), "%s", message == nullptr ? "" : message);
 }
 
 std::vector<lindivert_vm_set> vm_sets(const Program& program)
