@@ -128,6 +128,7 @@ int lindivert_get_abi_version(int fd, uint32_t* version);
 int lindivert_shutdown(struct lindivert_handle* handle, uint32_t how);
 int lindivert_getparam(const struct lindivert_handle* handle, enum lindivert_param param, uint64_t* value);
 int lindivert_setparam(struct lindivert_handle* handle, enum lindivert_param param, uint64_t value);
+int lindivert_calc_checksums(uint8_t* packet, uint32_t length);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,
 										struct lindivert_filter_error* filter_error);

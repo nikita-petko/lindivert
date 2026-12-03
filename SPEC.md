@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.8. This document records the module identity and
+**Status:** draft, increment 0.9. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -209,7 +209,26 @@ The shared filter lexer, parser, AST, and typed compiler are maintained in
 `library/src/filter/`. The lagsw NFQUEUE and TC integrations build and reuse
 that implementation rather than maintaining parser copies.
 
+## Implemented API: IPv4 checksum calculation
+
+```c
+int lindivert_calc_checksums(uint8_t *packet, uint32_t length);
+```
+
+Recalculates the IPv4 header checksum and, for an unfragmented IPv4 TCP or UDP
+packet, its transport checksum. IPv4 options are included in the header
+checksum. UDP checksums use the UDP length field; a resulting zero checksum is
+transmitted as `0xffff`. For fragmented packets or other IP protocols, only
+the IPv4 header checksum is recalculated because a complete transport checksum
+cannot be derived from an individual fragment or an unsupported protocol.
+
+The function returns `0` on success. A null packet or malformed IPv4/TCP/UDP
+header fails with `EINVAL`; a truncated packet, inconsistent total length, or
+packet larger than the IPv4 maximum fails with `EMSGSIZE`; non-IPv4 packets fail
+with `EAFNOSUPPORT`. Failure leaves the packet unchanged. An IPv4 total length
+of zero is treated as the supplied buffer length.
+
 ## Not yet specified
 
-Next increments must add packet helpers, define the complete filter grammar,
-and finalize the precise public error mapping.
+Next increments must add the packet parser/address helpers, define the complete
+filter grammar, and finalize the precise public error mapping.

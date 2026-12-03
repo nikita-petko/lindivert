@@ -2,6 +2,44 @@
 
 #include <errno.h>
 #include <stdint.h>
+#include <string.h>
+
+static void make_ipv4(uint8_t* packet, uint16_t total_length, uint8_t protocol)
+{
+	memset(packet, 0, total_length);
+	packet[0] = 0x45;
+	packet[2] = (uint8_t)(total_length >> 8);
+	packet[3] = (uint8_t)total_length;
+	packet[8] = 64;
+	packet[9] = protocol;
+	packet[12] = 192;
+	packet[14] = 2;
+	packet[15] = 1;
+	packet[16] = 198;
+	packet[17] = 51;
+	packet[18] = 100;
+	packet[19] = 2;
+}
+
+static uint64_t sum_words(const uint8_t* data, uint32_t length, uint64_t sum)
+{
+	while (length >= 2) {
+		sum += ((uint16_t)data[0] << 8) | data[1];
+		data += 2;
+		length -= 2;
+	}
+	if (length != 0)
+		sum += (uint16_t)data[0] << 8;
+	return sum;
+}
+
+static int checksum_valid(const uint8_t* data, uint32_t length, uint64_t sum)
+{
+	sum = sum_words(data, length, sum);
+	while (sum >> 16)
+		sum = (sum & 0xffff) + (sum >> 16);
+	return sum == 0xffff;
+}
 
 int main(void)
 {
@@ -10,6 +48,10 @@ int main(void)
 	struct lindivert_verdict_item verdict = {.id = 7, .action = LINDIVERT_ACTION_RESUME, .status = 1234};
 	struct lindivert_filter_error filter_error = {};
 	struct lindivert_open_options open_options = {};
+	uint8_t udp[28];
+	uint8_t tcp[40];
+	uint8_t malformed[28];
+	uint8_t original[28];
 	uint32_t hooks = 0;
 	uint64_t param_value = 0x12345678;
 	errno = 0;
@@ -82,6 +124,57 @@ int main(void)
 	if (lindivert_shutdown(NULL, LINDIVERT_SHUTDOWN_RECV) != -1 || errno != EINVAL)
 		return 21;
 	lindivert_close(NULL);
+
+	make_ipv4(udp, (uint16_t)sizeof(udp), 17);
+	udp[20] = 0x30;
+	udp[21] = 0x39;
+	udp[22] = 0;
+	udp[23] = 53;
+	udp[25] = 8;
+	if (lindivert_calc_checksums(udp, sizeof(udp)) != 0)
+		return 25;
+	if (!checksum_valid(udp, 20, 0))
+		return 26;
+	if (!checksum_valid(udp + 20, 8, sum_words(udp + 12, 8, 17 + 8)))
+		return 27;
+
+	make_ipv4(tcp, (uint16_t)sizeof(tcp), 6);
+	tcp[20] = 0x30;
+	tcp[21] = 0x39;
+	tcp[22] = 0;
+	tcp[23] = 80;
+	tcp[32] = 0x50;
+	if (lindivert_calc_checksums(tcp, sizeof(tcp)) != 0)
+		return 28;
+	if (!checksum_valid(tcp, 20, 0))
+		return 29;
+	if (!checksum_valid(tcp + 20, 20, sum_words(tcp + 12, 8, 6 + 20)))
+		return 30;
+
+	memcpy(malformed, udp, sizeof(malformed));
+	malformed[0] = 0x44;
+	memcpy(original, malformed, sizeof(original));
+	errno = 0;
+	if (lindivert_calc_checksums(malformed, sizeof(malformed)) != -1 || errno != EINVAL)
+		return 31;
+	if (memcmp(malformed, original, sizeof(malformed)) != 0)
+		return 32;
+
+	memcpy(malformed, udp, sizeof(malformed));
+	malformed[0] = 0x65;
+	memcpy(original, malformed, sizeof(original));
+	errno = 0;
+	if (lindivert_calc_checksums(malformed, sizeof(malformed)) != -1 || errno != EAFNOSUPPORT)
+		return 33;
+	if (memcmp(malformed, original, sizeof(malformed)) != 0)
+		return 34;
+
+	make_ipv4(udp, (uint16_t)sizeof(udp), 17);
+	udp[6] = 0x20;
+	if (lindivert_calc_checksums(udp, sizeof(udp)) != 0 || !checksum_valid(udp, 20, 0))
+		return 35;
+	if (udp[26] != 0 || udp[27] != 0)
+		return 36;
 
 	return 0;
 }
