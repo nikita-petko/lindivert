@@ -19,3 +19,41 @@ int lindivert_get_abi_version(int fd, uint32_t* version)
 	*version = value;
 	return 0;
 }
+
+int lindivert_get_stats(int fd, struct lindivert_stats* stats)
+{
+	if (stats == 0) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	struct swdiv_stats value;
+	if (ioctl(fd, LINDIVERT_IOC_STATS, &value) < 0)
+		return -1;
+
+	struct lindivert_stats result = {
+		.seen = value.seen,
+		.matched = value.matched,
+		.copied = value.copied,
+		.dropped_full = value.dropped_full,
+		.truncated = value.truncated,
+		.wakeups = value.wakeups,
+		.held = value.held,
+		.resumed = value.resumed,
+		.verdict_dropped = value.verdict_dropped,
+		.expired = value.expired,
+		.flushed = value.flushed,
+		.dev_dropped = value.dev_dropped,
+		.resume_lost = value.resume_lost,
+		.pass_unsupported = value.pass_unsupported,
+		.pass_limit = value.pass_limit,
+		.held_now = value.held_now,
+		.modified = value.modified,
+		.mod_dropped = value.mod_dropped,
+		.ct_detached = value.ct_detached,
+		.injected = value.injected,
+		.inject_failed = value.inject_failed,
+	};
+	*stats = result;
+	return 0;
+}

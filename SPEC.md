@@ -1,7 +1,7 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.1. This document records the current module
-identity and the first user-space library contract. The packet operations and
+**Status:** draft, increment 0.3. This document records the current module
+identity and the initial user-space library contract. The packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
 
@@ -43,10 +43,22 @@ This is a diagnostic primitive for the initial library increment. The eventual
 incompatible module with `EPROTONOSUPPORT`; ordinary consumers should not need
 to query the ABI version directly.
 
+## Implemented API: statistics
+
+```c
+int lindivert_get_stats(int fd, struct lindivert_stats *stats);
+```
+
+Copies the current per-handle counters into the public `lindivert_stats`
+structure. Returns `0` on success and `-1` with `errno` on failure. A null
+output pointer fails with `EINVAL`; on an ioctl error, the output is unchanged.
+The public structure deliberately omits the private ABI's reserved fields.
+
 ## Not yet specified
 
 The next increments must define and implement handle creation and filter
 installation, receive and batch semantics, send/resume/drop behavior, shutdown
-and descriptor lifecycle, parameters and statistics, packet helpers, filter
-grammar, and the precise public error mapping. Until then, these operations
-remain private to the lagsw backend and the current module ABI.
+and descriptor lifecycle, parameter controls and stable statistics semantics,
+packet helpers, filter grammar, and the precise public error mapping. Until
+then, these operations remain private to the lagsw backend and the current
+module ABI.
