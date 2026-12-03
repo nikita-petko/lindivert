@@ -19,6 +19,16 @@ enum lindivert_hook {
 #define LINDIVERT_PACKET_F_TRUNCATED 0x0001
 #define LINDIVERT_PACKET_F_HELD 0x0002
 
+#define LINDIVERT_CHECKSUM_CALC_IP 0x0001
+#define LINDIVERT_CHECKSUM_CALC_L4 0x0002
+#define LINDIVERT_MAX_VERDICT_BATCH 4096
+
+enum lindivert_verdict_action {
+	LINDIVERT_ACTION_RESUME = 1,
+	LINDIVERT_ACTION_DROP = 2,
+	LINDIVERT_ACTION_RESUME_MODIFIED = 3,
+};
+
 struct lindivert_packet {
 	uint64_t id;
 	uint64_t timestamp_ns;
@@ -28,6 +38,15 @@ struct lindivert_packet {
 	uint32_t ifindex_out;
 	uint16_t flags;
 	uint8_t hook;
+};
+
+struct lindivert_verdict_item {
+	uint64_t id;
+	enum lindivert_verdict_action action;
+	const void* data;
+	uint32_t length;
+	uint32_t flags;
+	int32_t status;
 };
 
 struct lindivert_stats {
@@ -61,6 +80,16 @@ int lindivert_receive(struct lindivert_handle* handle,
 					  size_t capacity,
 					  size_t* length,
 					  struct lindivert_packet* packet);
+int lindivert_verdict_batch(struct lindivert_handle* handle,
+							struct lindivert_verdict_item* items,
+							size_t count);
+int lindivert_resume(struct lindivert_handle* handle, uint64_t id);
+int lindivert_resume_modified(struct lindivert_handle* handle,
+							  uint64_t id,
+							  const void* packet,
+							  uint32_t length,
+							  uint32_t flags);
+int lindivert_drop(struct lindivert_handle* handle, uint64_t id);
 void lindivert_close(struct lindivert_handle* handle);
 int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_stats* stats);
 

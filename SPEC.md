@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.4. This document records the module identity and
+**Status:** draft, increment 0.5. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -55,6 +55,14 @@ int lindivert_fd(const struct lindivert_handle *handle);
 int lindivert_receive(struct lindivert_handle *handle, void *buffer,
                       size_t capacity, size_t *length,
                       struct lindivert_packet *packet);
+int lindivert_verdict_batch(struct lindivert_handle *handle,
+                            struct lindivert_verdict_item *items,
+                            size_t count);
+int lindivert_resume(struct lindivert_handle *handle, uint64_t id);
+int lindivert_resume_modified(struct lindivert_handle *handle, uint64_t id,
+                              const void *packet, uint32_t length,
+                              uint32_t flags);
+int lindivert_drop(struct lindivert_handle *handle, uint64_t id);
 void lindivert_close(struct lindivert_handle *handle);
 int lindivert_get_stats(const struct lindivert_handle *handle,
                         struct lindivert_stats *stats);
@@ -70,6 +78,20 @@ consumed, metadata and the required captured length are returned, and the call
 fails with `EMSGSIZE`; no packet bytes are copied. This lets a caller apply its
 own pass-through or drop policy without stalling the ring.
 
+`lindivert_verdict_batch()` submits 1 through `LINDIVERT_MAX_VERDICT_BATCH`
+items. Resume and drop items require only a nonzero packet id; modified-resume
+items additionally require packet bytes, a length in the supported range, and
+only `LINDIVERT_CHECKSUM_CALC_IP` and/or `LINDIVERT_CHECKSUM_CALC_L4`. The
+library translates these into the private verdict ABI. The call returns `0`
+when the batch ioctl completes and stores an
+individual `status` errno in each item; a transport or validation error returns
+`-1`, and the item statuses remain unchanged. The packet data is borrowed only
+for the duration of the call.
+
+`lindivert_resume()`, `lindivert_resume_modified()`, and `lindivert_drop()`
+are single-item forms. They return `0` on success and `-1` with `errno` set to
+either the transport error or that item's status.
+
 `lindivert_close()` stops the handle, lets the module release held packets,
 unmaps the ring, and closes the owned descriptor. It is a no-op for a null
 handle. `lindivert_get_stats()` copies the current per-handle counters into
@@ -84,6 +106,6 @@ compiled-program entry point. Public filter-string compilation and
 ## Not yet specified
 
 The next increments must move filter compilation into the library and expose
-public handle creation, then define batch semantics, send/resume/drop behavior,
-shutdown, parameter controls and stable statistics semantics, packet helpers,
-filter grammar, and the precise public error mapping.
+public handle creation, then define shutdown, parameter controls and stable
+statistics semantics, packet helpers, filter grammar, and the precise public
+error mapping.
