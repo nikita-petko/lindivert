@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 1.0. This document records the module identity and
+**Status:** draft, increment 1.1. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -253,7 +253,29 @@ Null arguments fail with `EINVAL`, truncated IP headers or packets fail with
 `EMSGSIZE`, malformed IP lengths fail with `EINVAL`, and unsupported IP
 versions fail with `EAFNOSUPPORT`. On failure, `parsed` is unchanged.
 
+## Implemented API: byte order and address formatting
+
+```c
+uint16_t lindivert_ntohs(uint16_t value);
+uint32_t lindivert_ntohl(uint32_t value);
+uint16_t lindivert_htons(uint16_t value);
+uint32_t lindivert_htonl(uint32_t value);
+int lindivert_format_ipv4_address(const uint8_t address[4], char *buffer,
+                                  size_t capacity);
+int lindivert_format_ipv6_address(const uint8_t address[16], char *buffer,
+                                  size_t capacity);
+```
+
+The byte-order functions convert between host and network order and are
+identity operations on big-endian hosts. Address formatters accept address
+bytes in network order. IPv4 is returned in dotted-decimal notation; IPv6 is
+returned as eight lowercase, zero-padded hexadecimal groups, matching the
+library's packet-reporting format. Both formatters return `0` on success;
+null pointers fail with `EINVAL`, insufficient capacity (including space for
+the terminator) fails with `ENOSPC`, and the output buffer is unchanged on
+failure.
+
 ## Not yet specified
 
-Next increments must add address/byte-order helpers, define the complete
-filter grammar, and finalize the precise public error mapping.
+Next increments must define the complete filter grammar and finalize the
+precise public error mapping.

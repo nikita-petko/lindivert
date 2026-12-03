@@ -3,7 +3,7 @@ if is_plat("linux") and is_host("linux") then
         set_kind("binary")
         set_default(false)
         add_files("abi_test.c", "../../library/src/abi.c", "../../library/src/handle.c", "../../library/src/verdict.c",
-                  "../../library/src/checksums.c",
+                  "../../library/src/checksums.c", "../../library/src/address.c",
                   "../../library/src/open.cc", "../../library/src/filter_program.cc",
                   "../../library/src/filter/filter_lexer.cc", "../../library/src/filter/filter_parser.cc",
                   "../../library/src/filter/filter_compiler.cc")
@@ -15,6 +15,14 @@ if is_plat("linux") and is_host("linux") then
         set_kind("binary")
         set_default(false)
         add_files("packet_parser_test.c", "../../library/src/packet_parser.c")
+        add_includedirs("../../library/include")
+        add_tests("default")
+    target_end()
+
+    target("lindivert_address_helpers_test")
+        set_kind("binary")
+        set_default(false)
+        add_files("address_helpers_test.c", "../../library/src/address.c")
         add_includedirs("../../library/include")
         add_tests("default")
     target_end()

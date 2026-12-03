@@ -143,6 +143,12 @@ int lindivert_getparam(const struct lindivert_handle* handle, enum lindivert_par
 int lindivert_setparam(struct lindivert_handle* handle, enum lindivert_param param, uint64_t value);
 int lindivert_parse_packet(const uint8_t* packet, uint32_t length, struct lindivert_parsed_packet* parsed);
 int lindivert_calc_checksums(uint8_t* packet, uint32_t length);
+uint16_t lindivert_ntohs(uint16_t value);
+uint32_t lindivert_ntohl(uint32_t value);
+uint16_t lindivert_htons(uint16_t value);
+uint32_t lindivert_htonl(uint32_t value);
+int lindivert_format_ipv4_address(const uint8_t address[4], char* buffer, size_t capacity);
+int lindivert_format_ipv6_address(const uint8_t address[16], char* buffer, size_t capacity);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,
 										struct lindivert_filter_error* filter_error);
