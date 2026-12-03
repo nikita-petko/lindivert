@@ -1,4 +1,4 @@
-#include "lindivert.h"
+#include "internal.h"
 
 #include <errno.h>
 #include <sys/ioctl.h>
@@ -20,15 +20,15 @@ int lindivert_get_abi_version(int fd, uint32_t* version)
 	return 0;
 }
 
-int lindivert_get_stats(int fd, struct lindivert_stats* stats)
+int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_stats* stats)
 {
-	if (stats == 0) {
+	if (handle == NULL || stats == NULL) {
 		errno = EINVAL;
 		return -1;
 	}
 
 	struct swdiv_stats value;
-	if (ioctl(fd, LINDIVERT_IOC_STATS, &value) < 0)
+	if (ioctl(lindivert_fd(handle), LINDIVERT_IOC_STATS, &value) < 0)
 		return -1;
 
 	struct lindivert_stats result = {

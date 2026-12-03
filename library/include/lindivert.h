@@ -2,10 +2,33 @@
 #define LINDIVERT_H_
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef struct lindivert_handle lindivert_handle;
+
+enum lindivert_hook {
+	LINDIVERT_HOOK_LOCAL_IN = 1,
+	LINDIVERT_HOOK_FORWARD = 2,
+	LINDIVERT_HOOK_LOCAL_OUT = 3,
+};
+
+#define LINDIVERT_PACKET_F_TRUNCATED 0x0001
+#define LINDIVERT_PACKET_F_HELD 0x0002
+
+struct lindivert_packet {
+	uint64_t id;
+	uint64_t timestamp_ns;
+	uint32_t length;
+	uint32_t captured_length;
+	uint32_t ifindex_in;
+	uint32_t ifindex_out;
+	uint16_t flags;
+	uint8_t hook;
+};
 
 struct lindivert_stats {
 	uint64_t seen;		/* Packets that reached the hook. */
@@ -32,7 +55,14 @@ struct lindivert_stats {
 };
 
 int lindivert_get_abi_version(int fd, uint32_t* version);
-int lindivert_get_stats(int fd, struct lindivert_stats* stats);
+int lindivert_fd(const struct lindivert_handle* handle);
+int lindivert_receive(struct lindivert_handle* handle,
+					  void* buffer,
+					  size_t capacity,
+					  size_t* length,
+					  struct lindivert_packet* packet);
+void lindivert_close(struct lindivert_handle* handle);
+int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_stats* stats);
 
 #ifdef __cplusplus
 }

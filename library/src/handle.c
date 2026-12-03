@@ -1,0 +1,209 @@
+#include "internal.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "../../module/include/lindivert_ring.h"
+
+struct lindivert_handle {
+	int fd;
+	void* data;
+	size_t data_bytes;
+	void* consumer;
+	size_t consumer_bytes;
+	struct swdiv_ring_view ring;
+	int started;
+};
+
+static void release_handle(struct lindivert_handle* handle)
+{
+	const int saved_errno = errno;
+	if (handle->started)
+		(void)ioctl(handle->fd, LINDIVERT_IOC_STOP);
+	if (handle->data != NULL)
+		(void)munmap(handle->data, handle->data_bytes);
+	if (handle->consumer != NULL)
+		(void)munmap(handle->consumer, handle->consumer_bytes);
+	if (handle->fd >= 0)
+		(void)close(handle->fd);
+	free(handle);
+	errno = saved_errno;
+}
+
+int lindivert_open_program(const struct lindivert_open_config* config,
+						   const struct lindivert_program* program,
+						   struct lindivert_handle** result)
+{
+	struct lindivert_handle* handle = NULL;
+	struct swdiv_open_args open_args = {0};
+	struct swdiv_program_args program_args = {0};
+	struct swdiv_set_desc* set_descs = NULL;
+	long page_size;
+	uint32_t abi_version;
+	int saved_errno;
+
+	if (result == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	*result = NULL;
+	if (config == NULL || program == NULL ||
+		(program->instruction_count != 0 && program->instructions == NULL) ||
+		(program->set_count != 0 && program->sets == NULL)) {
+		errno = EINVAL;
+		return -1;
+	}
+	handle = calloc(1, sizeof(*handle));
+	if (handle == NULL)
+		return -1;
+	handle->fd = -1;
+
+	handle->fd = open("/dev/" LINDIVERT_DEVICE_NAME, O_RDWR | O_CLOEXEC);
+	if (handle->fd < 0)
+		goto fail;
+	if (lindivert_get_abi_version(handle->fd, &abi_version) < 0)
+		goto fail;
+	if (abi_version != LINDIVERT_ABI_VERSION) {
+		errno = EPROTONOSUPPORT;
+		goto fail;
+	}
+
+	open_args.slots = config->slots;
+	open_args.slot_bytes = config->slot_bytes;
+	open_args.flags = program->layers | (config->sniff ? 0 : SWDIV_OPEN_HOLD);
+	open_args.priority = config->priority;
+	open_args.hold_ms = config->hold_ms;
+	open_args.max_held = config->max_held;
+	if (ioctl(handle->fd, LINDIVERT_IOC_OPEN, &open_args) < 0)
+		goto fail;
+
+	if (open_args.data_bytes > SIZE_MAX) {
+		errno = EOVERFLOW;
+		goto fail;
+	}
+	handle->data_bytes = (size_t)open_args.data_bytes;
+	handle->data = mmap(NULL, handle->data_bytes, PROT_READ, MAP_SHARED, handle->fd, 0);
+	if (handle->data == MAP_FAILED) {
+		handle->data = NULL;
+		goto fail;
+	}
+	page_size = sysconf(_SC_PAGESIZE);
+	if (page_size <= 0) {
+		errno = EINVAL;
+		goto fail;
+	}
+	handle->consumer_bytes = (size_t)page_size;
+	handle->consumer = mmap(NULL,
+							handle->consumer_bytes,
+							PROT_READ | PROT_WRITE,
+							MAP_SHARED,
+							handle->fd,
+							(off_t)open_args.cons_offset);
+	if (handle->consumer == MAP_FAILED) {
+		handle->consumer = NULL;
+		goto fail;
+	}
+	swdiv_ring_view_init(&handle->ring,
+						 handle->data,
+						 open_args.hdr_bytes,
+						 (struct swdiv_cons*)handle->consumer);
+
+	if (program->set_count != 0) {
+		set_descs = calloc(program->set_count, sizeof(*set_descs));
+		if (set_descs == NULL)
+			goto fail;
+		for (uint32_t i = 0; i < program->set_count; ++i) {
+			if (program->sets[i].count != 0 && program->sets[i].elements == NULL) {
+				errno = EINVAL;
+				goto fail;
+			}
+			set_descs[i].kind = program->sets[i].kind;
+			set_descs[i].n = program->sets[i].count;
+			set_descs[i].elems = (__u64)(uintptr_t)program->sets[i].elements;
+		}
+	}
+	program_args.insns = (__u64)(uintptr_t)program->instructions;
+	program_args.n_insns = program->instruction_count;
+	program_args.n_sets = program->set_count;
+	program_args.sets = (__u64)(uintptr_t)set_descs;
+	if (ioctl(handle->fd, LINDIVERT_IOC_SET_PROGRAM, &program_args) < 0)
+		goto fail;
+	free(set_descs);
+	set_descs = NULL;
+	if (ioctl(handle->fd, LINDIVERT_IOC_START) < 0)
+		goto fail;
+	handle->started = 1;
+	*result = handle;
+	return 0;
+
+fail:
+	saved_errno = errno;
+	free(set_descs);
+	release_handle(handle);
+	errno = saved_errno;
+	return -1;
+}
+
+int lindivert_fd(const struct lindivert_handle* handle)
+{
+	if (handle == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	return handle->fd;
+}
+
+int lindivert_receive(struct lindivert_handle* handle,
+					  void* buffer,
+					  size_t capacity,
+					  size_t* length,
+					  struct lindivert_packet* packet)
+{
+	const struct swdiv_slot_hdr* slot;
+	const unsigned char* data;
+	uint32_t caplen;
+
+	if (length != NULL)
+		*length = 0;
+	if (handle == NULL || length == NULL || packet == NULL || (capacity != 0 && buffer == NULL)) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (swdiv_ring_avail(&handle->ring) == 0) {
+		errno = EAGAIN;
+		return -1;
+	}
+	slot = swdiv_ring_slot(&handle->ring, 0);
+	caplen = swdiv_slot_caplen(&handle->ring, slot);
+	packet->id = slot->id;
+	packet->timestamp_ns = slot->timestamp_ns;
+	packet->length = slot->len;
+	packet->captured_length = caplen;
+	packet->ifindex_in = slot->ifindex_in;
+	packet->ifindex_out = slot->ifindex_out;
+	packet->flags = slot->flags;
+	packet->hook = slot->hook;
+	if (caplen > capacity) {
+		*length = caplen;
+		swdiv_ring_release(&handle->ring, 1);
+		errno = EMSGSIZE;
+		return -1;
+	}
+	data = swdiv_slot_data(slot);
+	if (caplen != 0)
+		memcpy(buffer, data, caplen);
+	*length = caplen;
+	swdiv_ring_release(&handle->ring, 1);
+	return 0;
+}
+
+void lindivert_close(struct lindivert_handle* handle)
+{
+	if (handle != NULL)
+		release_handle(handle);
+}

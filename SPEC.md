@@ -1,7 +1,7 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.3. This document records the current module
-identity and the initial user-space library contract. The packet operations and
+**Status:** draft, increment 0.4. This document records the module identity and
+the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
 
@@ -19,12 +19,17 @@ The current module ABI is version 1. Its private definition is
 `module/include/lindivert_abi.h`; the library is responsible for translating
 between that ABI and the public API.
 
-## POSIX conventions
+## Handle and POSIX conventions
 
-Public functions return `0` or a nonnegative result on success, and `-1` on
-failure with `errno` set. File descriptors are the handles and are intended to
-work with normal POSIX descriptor operations. The library must not change
-`errno` after a failed system call.
+The public handle is opaque and owns its device descriptor and ring mappings.
+Use `lindivert_close()` to stop and release it; do not close the descriptor
+returned by `lindivert_fd()`. That descriptor is borrowed for `poll`/`epoll`
+readiness only and remains valid until the handle is closed.
+
+Status-returning functions return `0` on success and `-1` on failure with
+`errno` set; `lindivert_fd()` returns the borrowed descriptor, and
+`lindivert_close()` returns no value. The library preserves `errno` from failed
+system calls.
 
 ## Implemented API: ABI version query
 
@@ -43,22 +48,42 @@ This is a diagnostic primitive for the initial library increment. The eventual
 incompatible module with `EPROTONOSUPPORT`; ordinary consumers should not need
 to query the ABI version directly.
 
-## Implemented API: statistics
+## Implemented API: handle operations
 
 ```c
-int lindivert_get_stats(int fd, struct lindivert_stats *stats);
+int lindivert_fd(const struct lindivert_handle *handle);
+int lindivert_receive(struct lindivert_handle *handle, void *buffer,
+                      size_t capacity, size_t *length,
+                      struct lindivert_packet *packet);
+void lindivert_close(struct lindivert_handle *handle);
+int lindivert_get_stats(const struct lindivert_handle *handle,
+                        struct lindivert_stats *stats);
 ```
 
-Copies the current per-handle counters into the public `lindivert_stats`
-structure. Returns `0` on success and `-1` with `errno` on failure. A null
-output pointer fails with `EINVAL`; on an ioctl error, the output is unchanged.
-The public structure deliberately omits the private ABI's reserved fields.
+`lindivert_fd()` returns the borrowed pollable descriptor, or `-1` with
+`EINVAL` for a null handle. `lindivert_receive()` copies one ring packet and
+its metadata, then consumes the ring slot. An empty ring returns `-1` with
+`EAGAIN`; this increment's receive primitive is nonblocking, and the planned
+open flags that select blocking behavior are not implemented yet. If the
+captured packet exceeds `capacity`, the slot is still
+consumed, metadata and the required captured length are returned, and the call
+fails with `EMSGSIZE`; no packet bytes are copied. This lets a caller apply its
+own pass-through or drop policy without stalling the ring.
+
+`lindivert_close()` stops the handle, lets the module release held packets,
+unmaps the ring, and closes the owned descriptor. It is a no-op for a null
+handle. `lindivert_get_stats()` copies the current per-handle counters into
+the public `lindivert_stats` structure; a null handle or output pointer fails
+with `EINVAL`, and the output is unchanged on failure. The public structure
+deliberately omits the private ABI's reserved fields.
+
+The current lagsw integration opens handles through a private transitional
+compiled-program entry point. Public filter-string compilation and
+`lindivert_open()` are not implemented yet.
 
 ## Not yet specified
 
-The next increments must define and implement handle creation and filter
-installation, receive and batch semantics, send/resume/drop behavior, shutdown
-and descriptor lifecycle, parameter controls and stable statistics semantics,
-packet helpers, filter grammar, and the precise public error mapping. Until
-then, these operations remain private to the lagsw backend and the current
-module ABI.
+The next increments must move filter compilation into the library and expose
+public handle creation, then define batch semantics, send/resume/drop behavior,
+shutdown, parameter controls and stable statistics semantics, packet helpers,
+filter grammar, and the precise public error mapping.
