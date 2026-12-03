@@ -6,6 +6,7 @@
 #include <linux/skbuff.h>
 #include <linux/tcp.h>
 #include <linux/udp.h>
+#include <linux/version.h>
 #include <net/ip.h>
 #include <net/net_namespace.h>
 
@@ -103,7 +104,12 @@ static enum hrtimer_restart lindivert_wake_timer_fn(struct hrtimer *timer)
 
 void lindivert_wake_timer_init(struct lindivert_handle *handle)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)
 	hrtimer_setup(&handle->wake_timer, lindivert_wake_timer_fn, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
+#else
+	hrtimer_init(&handle->wake_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
+	handle->wake_timer.function = lindivert_wake_timer_fn;
+#endif
 	atomic_set(&handle->wake_armed, 0);
 	atomic_set(&handle->unwoken, 0);
 }
