@@ -107,6 +107,79 @@ static int lindivert_do_shutdown(struct lindivert_handle *handle, void __user *a
 	return 0;
 }
 
+static int lindivert_get_param(struct lindivert_handle *handle, void __user *argp)
+{
+	struct lindivert_param_args args;
+
+	if (copy_from_user(&args, argp, sizeof(args)))
+		return -EFAULT;
+	if (args.reserved || args.value || !handle->ring_ready)
+		return -EINVAL;
+	switch (args.param) {
+	case LINDIVERT_PARAM_ID_QUEUE_LENGTH:
+		args.value = handle->ring.mask + 1;
+		break;
+	case LINDIVERT_PARAM_ID_QUEUE_TIME:
+		args.value = READ_ONCE(handle->hold_ms);
+		break;
+	case LINDIVERT_PARAM_ID_QUEUE_SIZE:
+		args.value = (__u64)(handle->ring.mask + 1) *
+			     (handle->ring.slot_bytes - LINDIVERT_SLOT_HDR_BYTES);
+		break;
+	case LINDIVERT_PARAM_ID_MAX_HELD:
+		args.value = READ_ONCE(handle->max_held);
+		break;
+	case LINDIVERT_PARAM_ID_HOLD_MODE:
+		args.value = handle->hold_mode ? LINDIVERT_PARAM_VALUE_HOLD : LINDIVERT_PARAM_VALUE_SNIFF;
+		break;
+	case LINDIVERT_PARAM_ID_OVERFLOW:
+	case LINDIVERT_PARAM_ID_ONCLOSE:
+		args.value = LINDIVERT_PARAM_VALUE_PASS;
+		break;
+	case LINDIVERT_PARAM_ID_VERSION:
+		args.value = LINDIVERT_ABI_VERSION;
+		break;
+	default:
+		return -EINVAL;
+	}
+	if (copy_to_user(argp, &args, sizeof(args)))
+		return -EFAULT;
+	return 0;
+}
+
+static int lindivert_set_param(struct lindivert_handle *handle, void __user *argp)
+{
+	struct lindivert_param_args args;
+
+	if (copy_from_user(&args, argp, sizeof(args)))
+		return -EFAULT;
+	if (args.reserved || !handle->ring_ready)
+		return -EINVAL;
+	switch (args.param) {
+	case LINDIVERT_PARAM_ID_QUEUE_TIME:
+		if (!args.value || args.value > LINDIVERT_MAX_HOLD_MS)
+			return -EINVAL;
+		WRITE_ONCE(handle->hold_ms, args.value);
+		lindivert_hold_timeout_changed(handle);
+		break;
+	case LINDIVERT_PARAM_ID_MAX_HELD:
+		if (!args.value || args.value > LINDIVERT_MAX_HELD)
+			return -EINVAL;
+		lindivert_hold_set_max(handle, args.value);
+		break;
+	case LINDIVERT_PARAM_ID_QUEUE_LENGTH:
+	case LINDIVERT_PARAM_ID_QUEUE_SIZE:
+	case LINDIVERT_PARAM_ID_HOLD_MODE:
+	case LINDIVERT_PARAM_ID_OVERFLOW:
+	case LINDIVERT_PARAM_ID_ONCLOSE:
+	case LINDIVERT_PARAM_ID_VERSION:
+		return -EOPNOTSUPP;
+	default:
+		return -EINVAL;
+	}
+	return 0;
+}
+
 static int lindivert_release(struct inode *inode, struct file *file)
 {
 	struct lindivert_handle *handle = file->private_data;
@@ -226,6 +299,12 @@ static long lindivert_ioctl(struct file *file, unsigned int cmd, unsigned long a
 		break;
 	case LINDIVERT_IOC_SHUTDOWN:
 		ret = lindivert_do_shutdown(handle, argp);
+		break;
+	case LINDIVERT_IOC_GET_PARAM:
+		ret = lindivert_get_param(handle, argp);
+		break;
+	case LINDIVERT_IOC_SET_PARAM:
+		ret = lindivert_set_param(handle, argp);
 		break;
 	case LINDIVERT_IOC_VERDICT:
 		ret = READ_ONCE(handle->send_shutdown) ? -ESHUTDOWN : lindivert_hold_verdicts(handle, argp);

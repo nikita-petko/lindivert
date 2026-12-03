@@ -329,7 +329,7 @@ static unsigned int lindivert_hold_one(struct lindivert_handle *h, struct sk_buf
 		stats->pass_unsupported++;
 		return NF_ACCEPT;
 	}
-	if (atomic_read(&h->held_count) >= h->max_held) {
+	if (atomic_read(&h->held_count) >= READ_ONCE(h->max_held)) {
 		stats->pass_limit++;
 		return NF_ACCEPT;
 	}
@@ -353,7 +353,7 @@ static unsigned int lindivert_hold_one(struct lindivert_handle *h, struct sk_buf
 
 	e->skb = skb;
 	e->state = *state;
-	e->expires = jiffies + msecs_to_jiffies(h->hold_ms);
+	e->expires = jiffies + msecs_to_jiffies(READ_ONCE(h->hold_ms));
 	id = atomic64_inc_return(&h->next_id);
 	e->id = id;
 	if (state->in)
@@ -365,6 +365,8 @@ static unsigned int lindivert_hold_one(struct lindivert_handle *h, struct sk_buf
 	if (h->closing) {
 		err = -EBUSY;
 		unsupported = true;
+	} else if (atomic_read(&h->held_count) >= READ_ONCE(h->max_held)) {
+		err = -ENOSPC;
 	} else {
 		err = __xa_insert(&h->held, id, e, GFP_ATOMIC);
 		if (!err)
@@ -404,7 +406,8 @@ static unsigned int lindivert_hold_one(struct lindivert_handle *h, struct sk_buf
 	if (truncated)
 		stats->truncated++;
 	if (!delayed_work_pending(&h->expiry))
-		schedule_delayed_work(&h->expiry, msecs_to_jiffies(clamp(h->hold_ms / 8, 5U, 250U)));
+		schedule_delayed_work(&h->expiry,
+							  msecs_to_jiffies(clamp(READ_ONCE(h->hold_ms) / 8, 5U, 250U)));
 	lindivert_notify(h);
 	return NF_STOLEN;
 }
@@ -457,7 +460,8 @@ static void lindivert_expiry_fn(struct work_struct *work)
 		lindivert_entry_resume(h, e);
 	}
 	if (atomic_read(&h->held_count) > 0)
-		schedule_delayed_work(&h->expiry, msecs_to_jiffies(clamp(h->hold_ms / 8, 5U, 250U)));
+		schedule_delayed_work(&h->expiry,
+							  msecs_to_jiffies(clamp(READ_ONCE(h->hold_ms) / 8, 5U, 250U)));
 }
 
 /* ---- control side ---- */
@@ -469,6 +473,22 @@ void lindivert_hold_init(struct lindivert_handle *h)
 	atomic_set(&h->held_count, 0);
 	h->closing = false;
 	INIT_DELAYED_WORK(&h->expiry, lindivert_expiry_fn);
+}
+
+void lindivert_hold_timeout_changed(struct lindivert_handle *h)
+{
+	if (atomic_read(&h->held_count) > 0) {
+		const unsigned int hold_ms = READ_ONCE(h->hold_ms);
+
+		mod_delayed_work(system_wq, &h->expiry, msecs_to_jiffies(clamp(hold_ms / 8, 5U, 250U)));
+	}
+}
+
+void lindivert_hold_set_max(struct lindivert_handle *h, unsigned int max_held)
+{
+	xa_lock_bh(&h->held);
+	WRITE_ONCE(h->max_held, max_held);
+	xa_unlock_bh(&h->held);
 }
 
 void lindivert_hold_destroy(struct lindivert_handle *h)

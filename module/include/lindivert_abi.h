@@ -63,6 +63,25 @@ struct lindivert_open_args {
 #define LINDIVERT_MAX_HOLD_MS	600000
 #define LINDIVERT_MAX_HELD		65536
 
+/* LINDIVERT_IOC_GET_PARAM / LINDIVERT_IOC_SET_PARAM */
+#define LINDIVERT_PARAM_ID_QUEUE_LENGTH	1
+#define LINDIVERT_PARAM_ID_QUEUE_TIME	2
+#define LINDIVERT_PARAM_ID_QUEUE_SIZE	3
+#define LINDIVERT_PARAM_ID_MAX_HELD	4
+#define LINDIVERT_PARAM_ID_HOLD_MODE	5
+#define LINDIVERT_PARAM_ID_OVERFLOW	6
+#define LINDIVERT_PARAM_ID_ONCLOSE	7
+#define LINDIVERT_PARAM_ID_VERSION	8
+#define LINDIVERT_PARAM_VALUE_PASS	1
+#define LINDIVERT_PARAM_VALUE_SNIFF	0
+#define LINDIVERT_PARAM_VALUE_HOLD	1
+
+struct lindivert_param_args {
+	__u32	param;
+	__u32	reserved;
+	__u64	value;
+};
+
 struct lindivert_abi_stats {
 	__u64	seen;		/* packets that reached the hook */
 	__u64	matched;	/* ... and matched the filter */
@@ -228,6 +247,8 @@ struct lindivert_program_args {
 #define LINDIVERT_IOC_INJECT	_IOW('s', 0x17, struct lindivert_inject_args)
 #define LINDIVERT_IOC_SET_PROGRAM _IOW('s', 0x18, struct lindivert_program_args)
 #define LINDIVERT_IOC_SHUTDOWN	_IOW('s', 0x19, __u32)
+#define LINDIVERT_IOC_GET_PARAM	_IOWR('s', 0x1a, struct lindivert_param_args)
+#define LINDIVERT_IOC_SET_PARAM	_IOW('s', 0x1b, struct lindivert_param_args)
 
 /*
  * Memory layout of the ring (mmap offset 0, read-only for user space):
@@ -287,13 +308,15 @@ LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_inject_args) == 24, "lindivert_inje
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_insn) == 16, "lindivert_insn");
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_set_desc) == 16, "lindivert_set_desc");
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_program_args) == 32, "lindivert_program_args");
+LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_param_args) == 16, "lindivert_param_args");
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_ring_hdr) == 128 && __builtin_offsetof(struct lindivert_ring_hdr, prod) == 64, "lindivert_ring_hdr");
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_slot_hdr) == 48, "lindivert_slot_hdr");
 LINDIVERT_ABI_ASSERT(sizeof(struct lindivert_cons) == 4, "lindivert_cons");
 LINDIVERT_ABI_ASSERT(LINDIVERT_IOC_VERSION == 0x80047310u && LINDIVERT_IOC_OPEN == 0xc0307311u && LINDIVERT_IOC_SET_FILTER == 0x40107312u &&
 		 LINDIVERT_IOC_START == 0x7313u && LINDIVERT_IOC_STOP == 0x7314u && LINDIVERT_IOC_STATS == 0x80e87315u &&
 		 LINDIVERT_IOC_VERDICT == 0xc0107316u && LINDIVERT_IOC_INJECT == 0x40187317u && LINDIVERT_IOC_SET_PROGRAM == 0x40207318u &&
-		 LINDIVERT_IOC_SHUTDOWN == 0x40047319u,
+		 LINDIVERT_IOC_SHUTDOWN == 0x40047319u && LINDIVERT_IOC_GET_PARAM == 0xc010731au &&
+		 LINDIVERT_IOC_SET_PARAM == 0x4010731bu,
 		 "ioctl numbers");
 
 #endif

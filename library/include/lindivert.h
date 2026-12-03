@@ -42,6 +42,30 @@ enum lindivert_verdict_action {
 	LINDIVERT_ACTION_RESUME_MODIFIED = 3,
 };
 
+enum lindivert_param {
+	LINDIVERT_PARAM_QUEUE_LENGTH = 1,
+	LINDIVERT_PARAM_QUEUE_TIME = 2,
+	LINDIVERT_PARAM_QUEUE_SIZE = 3,
+	LINDIVERT_PARAM_MAX_HELD = 4,
+	LINDIVERT_PARAM_HOLD_MODE = 5,
+	LINDIVERT_PARAM_OVERFLOW = 6,
+	LINDIVERT_PARAM_ONCLOSE = 7,
+	LINDIVERT_PARAM_VERSION = 8,
+};
+
+enum lindivert_hold_mode {
+	LINDIVERT_HOLD_MODE_SNIFF = 0,
+	LINDIVERT_HOLD_MODE_HOLD = 1,
+};
+
+enum lindivert_overflow_policy {
+	LINDIVERT_OVERFLOW_PASS = 1,
+};
+
+enum lindivert_onclose_policy {
+	LINDIVERT_ONCLOSE_PASS = 1,
+};
+
 struct lindivert_packet {
 	uint64_t id;
 	uint64_t timestamp_ns;
@@ -102,6 +126,8 @@ struct lindivert_stats {
 
 int lindivert_get_abi_version(int fd, uint32_t* version);
 int lindivert_shutdown(struct lindivert_handle* handle, uint32_t how);
+int lindivert_getparam(const struct lindivert_handle* handle, enum lindivert_param param, uint64_t* value);
+int lindivert_setparam(struct lindivert_handle* handle, enum lindivert_param param, uint64_t value);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,
 										struct lindivert_filter_error* filter_error);

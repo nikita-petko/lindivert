@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.7. This document records the module identity and
+**Status:** draft, increment 0.8. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -59,6 +59,10 @@ int lindivert_receive(struct lindivert_handle *handle, void *buffer,
 int lindivert_verdict_batch(struct lindivert_handle *handle,
                             struct lindivert_verdict_item *items,
                             size_t count);
+int lindivert_getparam(const struct lindivert_handle *handle,
+                       enum lindivert_param param, uint64_t *value);
+int lindivert_setparam(struct lindivert_handle *handle,
+                       enum lindivert_param param, uint64_t value);
 int lindivert_resume(struct lindivert_handle *handle, uint64_t id);
 int lindivert_resume_modified(struct lindivert_handle *handle, uint64_t id,
                               const void *packet, uint32_t length,
@@ -97,8 +101,63 @@ either the transport error or that item's status.
 unmaps the ring, and closes the owned descriptor. It is a no-op for a null
 handle. `lindivert_get_stats()` copies the current per-handle counters into
 the public `lindivert_stats` structure; a null handle or output pointer fails
-with `EINVAL`, and the output is unchanged on failure. The public structure
-deliberately omits the private ABI's reserved fields.
+with `EINVAL`, and the output is unchanged on failure. Counters are cumulative
+from open and are not reset by reads. `held_now` is a current gauge; all other
+fields are cumulative counters. The kernel sums per-CPU counters without
+stopping packet processing, so a snapshot is approximate rather than an
+instantaneously consistent view. The public structure deliberately omits the
+private ABI's reserved fields.
+
+The counters mean:
+
+- `seen` and `matched` count packets reaching the hook and passing the filter.
+- `copied`, `truncated`, and `dropped_full` count ring publication, short
+  captures, and matches passed through because the ring was full.
+- `held`, `resumed`, `verdict_dropped`, `expired`, and `flushed` count packets
+  held, resumed by a verdict, dropped by a verdict, resumed after timeout, and
+  resumed on SEND shutdown, stop, or close.
+- `dev_dropped` and `resume_lost` count held packets dropped because a network
+  device disappeared or the packet could not continue through the hook chain.
+- `pass_unsupported` and `pass_limit` count matches passed without holding
+  because the packet could not be held or a resource/hold limit was reached.
+- `modified`, `mod_dropped`, and `ct_detached` count successful modified
+  resumes, modifications dropped on failure, and modified packets whose
+  connection-tracking entry was detached.
+- `injected` and `inject_failed` count packet injection attempts and failures.
+- `wakeups` counts reader wake-up calls; it is not a packet count.
+
+Counters may advance concurrently with a query. `held_now` may rise or fall
+between calls and includes only packets currently in the handle's held table.
+
+## Implemented API: parameters
+
+```c
+int lindivert_getparam(const struct lindivert_handle *handle,
+                       enum lindivert_param param, uint64_t *value);
+int lindivert_setparam(struct lindivert_handle *handle,
+                       enum lindivert_param param, uint64_t value);
+```
+
+`getparam` reports `QUEUE_LENGTH` in ring slots and `QUEUE_SIZE` as the total
+payload capacity in bytes (`slots * (slot_bytes - slot_header_bytes)`).
+`QUEUE_TIME` is the current per-handle hold timeout in milliseconds;
+`MAX_HELD` is the maximum simultaneously held-packet count. `HOLD_MODE` is
+`LINDIVERT_HOLD_MODE_SNIFF` or `LINDIVERT_HOLD_MODE_HOLD`; `OVERFLOW` and
+`ONCLOSE` currently report `LINDIVERT_OVERFLOW_PASS` and
+`LINDIVERT_ONCLOSE_PASS`; `VERSION` is the module ABI version.
+The output value is unchanged on failure.
+
+`setparam` currently supports `QUEUE_TIME` (1 through 600000 ms) and
+`MAX_HELD` (1 through 65536). A timeout update affects packets held after the
+call; each existing held packet retains its original deadline. Lowering
+`MAX_HELD` does not release packets already held. New matches pass without
+holding until the current held count is below the new limit. The limit check is
+serialized with packet insertion.
+
+Ring dimensions, hold mode, overflow policy, close policy, and version are
+read-only after open; attempting to set them fails with `EOPNOTSUPP`. Unknown
+parameters or invalid values fail with `EINVAL`. Null handles or output
+pointers fail with `EINVAL`.
 
 ## Implemented API: shutdown
 
@@ -152,6 +211,5 @@ that implementation rather than maintaining parser copies.
 
 ## Not yet specified
 
-Next increments must define parameter controls and stable statistics semantics,
-packet helpers, the complete filter grammar, and the precise public error
-mapping.
+Next increments must add packet helpers, define the complete filter grammar,
+and finalize the precise public error mapping.

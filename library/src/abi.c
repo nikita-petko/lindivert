@@ -20,6 +20,36 @@ int lindivert_get_abi_version(int fd, uint32_t* version)
 	return 0;
 }
 
+int lindivert_getparam(const struct lindivert_handle* handle, enum lindivert_param param, uint64_t* value)
+{
+	struct lindivert_param_args args = {.param = param};
+
+	if (handle == NULL || value == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (ioctl(lindivert_fd(handle), LINDIVERT_IOC_GET_PARAM, &args) < 0)
+		return -1;
+	*value = args.value;
+	return 0;
+}
+
+int lindivert_setparam(struct lindivert_handle* handle, enum lindivert_param param, uint64_t value)
+{
+	struct lindivert_param_args args = {
+		.param = param,
+		.value = value,
+	};
+
+	if (handle == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (ioctl(lindivert_fd(handle), LINDIVERT_IOC_SET_PARAM, &args) < 0)
+		return -1;
+	return 0;
+}
+
 int lindivert_get_stats(const struct lindivert_handle* handle, struct lindivert_stats* stats)
 {
 	if (handle == NULL || stats == NULL) {

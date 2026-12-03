@@ -148,6 +148,8 @@ void lindivert_hold_module_exit(void);
 void lindivert_hold_register(struct lindivert_handle *handle);
 void lindivert_hold_unregister(struct lindivert_handle *handle);
 void lindivert_hold_init(struct lindivert_handle *handle);
+void lindivert_hold_timeout_changed(struct lindivert_handle *handle);
+void lindivert_hold_set_max(struct lindivert_handle *handle, unsigned int max_held);
 /* Steals the packet if it can be held. Returns the netfilter verdict for the hook (NF_STOLEN, or NF_ACCEPT when it was not held). */
 unsigned int lindivert_hold_packet(struct lindivert_handle *handle, struct sk_buff *skb, const struct nf_hook_state *state);
 /* Resumes every held packet and stops holding new ones; the hook stays registered until the caller unregisters it. */

@@ -11,6 +11,7 @@ int main(void)
 	struct lindivert_filter_error filter_error = {};
 	struct lindivert_open_options open_options = {};
 	uint32_t hooks = 0;
+	uint64_t param_value = 0x12345678;
 	errno = 0;
 	if (lindivert_get_abi_version(-1, 0) != -1 || errno != EINVAL)
 		return 1;
@@ -24,6 +25,14 @@ int main(void)
 	errno = 0;
 	if (lindivert_get_stats(NULL, 0) != -1 || errno != EINVAL)
 		return 4;
+	errno = 0;
+	if (lindivert_getparam(NULL, LINDIVERT_PARAM_QUEUE_TIME, &param_value) != -1 || errno != EINVAL)
+		return 22;
+	if (param_value != 0x12345678)
+		return 23;
+	errno = 0;
+	if (lindivert_setparam(NULL, LINDIVERT_PARAM_QUEUE_TIME, 1) != -1 || errno != EINVAL)
+		return 24;
 
 	errno = 0;
 	if (lindivert_get_stats(NULL, &stats) != -1 || errno != EINVAL)
