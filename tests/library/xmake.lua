@@ -10,4 +10,12 @@ if is_plat("linux") and is_host("linux") then
         add_includedirs("../../library/include", "../../library/src", "../../library/src/filter", "../../module/include")
         add_tests("default")
     target_end()
+
+    target("lindivert_packet_parser_test")
+        set_kind("binary")
+        set_default(false)
+        add_files("packet_parser_test.c", "../../library/src/packet_parser.c")
+        add_includedirs("../../library/include")
+        add_tests("default")
+    target_end()
 end

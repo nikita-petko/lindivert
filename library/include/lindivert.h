@@ -31,6 +31,9 @@ enum lindivert_hook {
 #define LINDIVERT_PACKET_F_TRUNCATED 0x0001
 #define LINDIVERT_PACKET_F_HELD 0x0002
 
+#define LINDIVERT_PARSE_F_FRAGMENTED 0x0001
+#define LINDIVERT_PARSE_F_HAS_TRANSPORT 0x0002
+
 #define LINDIVERT_CHECKSUM_CALC_IP 0x0001
 #define LINDIVERT_CHECKSUM_CALC_L4 0x0002
 #define LINDIVERT_MAX_VERDICT_BATCH 4096
@@ -75,6 +78,16 @@ struct lindivert_packet {
 	uint32_t ifindex_out;
 	uint16_t flags;
 	uint8_t hook;
+};
+
+struct lindivert_parsed_packet {
+	uint32_t packet_length;
+	uint32_t ip_header_length;
+	uint32_t transport_offset;
+	uint32_t transport_length;
+	uint32_t ip_version;
+	uint32_t protocol;
+	uint32_t flags;
 };
 
 struct lindivert_verdict_item {
@@ -128,6 +141,7 @@ int lindivert_get_abi_version(int fd, uint32_t* version);
 int lindivert_shutdown(struct lindivert_handle* handle, uint32_t how);
 int lindivert_getparam(const struct lindivert_handle* handle, enum lindivert_param param, uint64_t* value);
 int lindivert_setparam(struct lindivert_handle* handle, enum lindivert_param param, uint64_t value);
+int lindivert_parse_packet(const uint8_t* packet, uint32_t length, struct lindivert_parsed_packet* parsed);
 int lindivert_calc_checksums(uint8_t* packet, uint32_t length);
 struct lindivert_handle* lindivert_open(const char* filter,
 										const struct lindivert_open_options* options,

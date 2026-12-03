@@ -1,6 +1,6 @@
 # Lindivert driver and library spec
 
-**Status:** draft, increment 0.9. This document records the module identity and
+**Status:** draft, increment 1.0. This document records the module identity and
 the current user-space library contract. The remaining packet operations and
 their full semantics listed in §8.5 of the lagsw PoC document remain to be
 specified before they become stable public API.
@@ -228,7 +228,32 @@ packet larger than the IPv4 maximum fails with `EMSGSIZE`; non-IPv4 packets fail
 with `EAFNOSUPPORT`. Failure leaves the packet unchanged. An IPv4 total length
 of zero is treated as the supplied buffer length.
 
+## Implemented API: packet parsing
+
+```c
+int lindivert_parse_packet(const uint8_t *packet, uint32_t length,
+                           struct lindivert_parsed_packet *parsed);
+```
+
+Parses a raw IPv4 or IPv6 packet without modifying it. On success, the output
+reports the effective packet length, IP version, base-header length, final
+protocol, and the transport-header offset and available length. Offsets are
+from the start of the supplied buffer. IPv4 options are included in
+`ip_header_length`; for IPv6 it is 40 bytes, while `transport_offset` includes
+any recognized extension headers. A zero IPv4 total length or IPv6 payload
+length with trailing bytes uses the supplied buffer length.
+
+The function returns `0` for a valid IP header, even when a transport header is
+absent or unsupported; `LINDIVERT_PARSE_F_HAS_TRANSPORT` is set only when a
+complete TCP or UDP header is present. `LINDIVERT_PARSE_F_FRAGMENTED` marks
+fragmented packets; a first fragment may still report its transport header.
+When no supported transport header is present, `transport_offset` and
+`transport_length` are zero.
+Null arguments fail with `EINVAL`, truncated IP headers or packets fail with
+`EMSGSIZE`, malformed IP lengths fail with `EINVAL`, and unsupported IP
+versions fail with `EAFNOSUPPORT`. On failure, `parsed` is unchanged.
+
 ## Not yet specified
 
-Next increments must add the packet parser/address helpers, define the complete
+Next increments must add address/byte-order helpers, define the complete
 filter grammar, and finalize the precise public error mapping.
